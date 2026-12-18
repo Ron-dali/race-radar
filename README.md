@@ -112,10 +112,14 @@ race-radar --reset         # 重置配置
 ```
 
 **几条硬规则：**
+- **只搜「现在还能报名」的** —— 每次扫描都读**你电脑的系统时间**，告诉模型「今天是 X」；它只报 `报名截止日期 ≥ 今天` 的赛事。模型报错了也会被**本机再过滤一遍**（regEnd 已过 → 丢弃）
+- **条数不限** —— 符合条件的全部列出来（之前写死「最多 5 条」，已去掉）
 - **AI 结果必须带来源链接**（没链接的直接丢掉）
 - **日期不确定就留空**，不编
 - 找不到 → 写「**未查到名单**」，**不猜**
 - 状态是「按官方名单关键词推断」—— 页面写明 **以组委会通知为准**
+
+> DeepSeek 的原生联网搜索**自己会循环**：一次调用里它会自己改写关键词、多轮搜索、打开网页确认（实测 3 步 8 次工具调用）。不需要我们写循环。
 
 ---
 
@@ -125,7 +129,7 @@ race-radar --reset         # 重置配置
 git clone <this repo> && cd race-radar
 node src/cli.mjs                    # 开发运行（Node ≥ 20，无依赖）
 node tests/smoke.mjs                # 冒烟测试（15 项）
-node tests/e2e-mock.mjs             # 端到端（mock DeepSeek 原生联网，13 项）
+node tests/e2e-mock.mjs             # 端到端（mock DeepSeek 原生联网，22 项）
 ```
 
 ### 目录
@@ -139,6 +143,7 @@ race-radar/
 │   ├── engine.mjs        discover（扫赛）+ trackProgress（进度）
 │   ├── i18n.mjs          中文 / English 文案
 │   ├── seed.mjs          示例数据
+│   ├── clock.mjs         本机时钟（今天 / 星期 / 时区）—— 每次扫描实时读
 │   ├── autostart.mjs     开机自启（注册表）
 │   └── adapters/         deepseek-web.mjs（DeepSeek 原生联网 deepseek_web_search）· llm.mjs（chat + JSON 抽取）
 ├── web/                  index.html · app.js · style.css（无框架）

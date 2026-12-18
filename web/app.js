@@ -442,7 +442,15 @@ $('#btnScan').onclick = async () => {
   S.scanning = true; const btn = $('#btnScan'); btn.disabled = true; btn.textContent = '⏳ ' + t('scanning');
   try {
     const r = await api('/api/scan', { trackId: S.activeTrack || '' });
-    await load(); render(); toast(`+${r.discover.found} · tracked ${r.track.tracked}`);
+    await load(); render();
+    const f = r.discover?.found ?? 0, ex = (r.discover?.expired || []).length, er = (r.discover?.errors || []).length;
+    const loc = S.cfg.locale === 'en';
+    let msg = loc ? `New: ${f}` : `新发现 ${f} 条`;
+    if (ex) msg += loc ? ` · skipped ${ex} expired` : ` · 剔除 ${ex} 条已过期`;
+    if (er) msg += loc ? ` · ${er} errors` : ` · ${er} 个查询失败`;
+    msg += loc ? ` · progress: ${r.track?.tracked ?? 0}` : ` · 进度追踪 ${r.track?.tracked ?? 0} 条`;
+    if (r.discover?.now) msg += (loc ? '  @ ' : '  · 按电脑时间 ') + String(r.discover.now).slice(0, 16);
+    toast(msg);
   } catch (e) { toast(e.message); }
   finally { S.scanning = false; btn.disabled = false; btn.textContent = '🔍 ' + t('scanNow'); }
 };

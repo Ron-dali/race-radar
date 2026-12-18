@@ -72,12 +72,22 @@ try {
   ok('discover found 1 valid race (无 url 的丢弃)', r1.found === 1, JSON.stringify(r1));
   ok('discover used deepseek_web_search tool', !!gotReq && gotReq.tools?.[0]?.type === 'deepseek_web_search', JSON.stringify(gotReq?.tools));
   ok('discover used deepseek-flash model', gotReq?.model === 'deepseek-flash', gotReq?.model);
+
+  // ── 新：日期用本机实时时钟（不是写死年份）、条数不限 ──
+  const sysNow = gotReq?.messages?.[0]?.content || '';
+  const clock = await import('../src/clock.mjs');
+  ok('prompt injected live local date (not hard-coded year)', sysNow.includes(clock.nowText().slice(0, 10)), sysNow.slice(0, 200));
+  ok('prompt says "以它为准" / system time', sysNow.includes('系统时间') && sysNow.includes('以它为准'));
+  ok('prompt has no "最多 5 条" cap', !sysNow.includes('最多 5 条') && sysNow.includes('不限条数'), sysNow.slice(0, 400));
+  ok('discover result includes now + expired[]', typeof r1.now === 'string' && Array.isArray(r1.expired), JSON.stringify(r1).slice(0, 200));
+
   const races = store.getRaces();
   ok('race written to store', races.length === 1);
   const c = races[0];
   ok('race fields parsed', c.regStart === '2027-01-15' && c.regEnd === '2027-03-20', JSON.stringify(c).slice(0, 200));
   ok('race confirmed=false', c.confirmed === false);
   ok('no-url item dropped', !races.some(x => x.name === '无来源的东西'));
+  ok('addedAt uses local date', c.addedAt === clock.todayStr(), c.addedAt);
 
   const r1b = await engine.discover({});
   ok('second discover no duplicate', r1b.found === 0 && store.getRaces().length === 1);
@@ -93,6 +103,13 @@ try {
   // collectSources 单元验证（annotations + server_tool_calls 汇总去重）
   const srcs = dw.collectSources({ annotations: [{ type: 'url_citation', url_citation: { url: 'https://a.com/x', title: 'A' } }], server_tool_calls: [{ calls: [{ sources: [{ url: 'https://a.com/x', title: 'A2' }, { url: 'https://b.com/y', title: 'B' }] }] }] });
   ok('collectSources dedupes', srcs.length === 2 && srcs[1].url === 'https://b.com/y', JSON.stringify(srcs));
+
+  // ── 新：本机时钟兜底（过期由代码丢弃，不只靠模型听话）──
+  const { isStillOpen } = clock;
+  ok('isStillOpen: past regEnd → false', isStillOpen({ regEnd: '2020-01-01' }) === false);
+  ok('isStillOpen: future regEnd → true', isStillOpen({ regEnd: '2099-01-01' }) === true);
+  ok('isStillOpen: empty regEnd → true (unknown kept)', isStillOpen({}) === true);
+  ok('isStillOpen: past eventEnd → false', isStillOpen({ eventEnd: '2020-01-01' }) === false);
 
   console.log(`\n结果: ${pass} 通过, ${fail} 失败`);
 } catch (e) { console.error('异常', e); fail++; }

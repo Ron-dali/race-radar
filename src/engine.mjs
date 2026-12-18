@@ -4,11 +4,13 @@
 import { getConfig, getRaces, saveRaces, newId } from './store.mjs';
 import { searchChat } from './adapters/deepseek-web.mjs';
 import { extractJson, chatJSON } from './adapters/llm.mjs';
+import { nowText, todayStr as clockToday, isStillOpen } from './clock.mjs';
 
 export const MY_STATUSES = ['registered', 'submitted', 'initial', 'shortlist', 'final', 'award', 'not_shortlisted', 'unknown'];
 export const SCAN_MODEL = 'deepseek-flash';
 
-function todayStr() { return new Date().toISOString().slice(0, 10); }
+// 一律用本机本地日期（不是 toISOString 的 UTC 日期——北京时间 0~8 点会差一天）
+function todayStr() { return clockToday(); }
 function nowIso() { return new Date().toISOString(); }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -67,8 +69,10 @@ function isDuplicate(candidate, list) {
 
 // ══════════════════════════════════════════════════════════════
 // ① 扫赛：每赛道关键词 → DeepSeek 联网搜 + 直接回 JSON（一次调用）→ 候选（待确认）
+//    · 日期：每次扫描都读用户电脑的系统时钟（nowText()），不写死年份
+//    · 条数：不设上限（有多少报多少）
 // ══════════════════════════════════════════════════════════════
-export async function discover({ trackId = '', maxQueriesPerTrack = 3, maxTokens = 8000, onProgress } = {}) {
+export async function discover({ trackId = '', maxQueriesPerTrack = 3, maxTokens = 16000, onProgress } = {}) {
   const cfg = getConfig();
   if (!cfg.llm?.apiKey) throw new Error('缺少 DeepSeek API Key（⚙ 设置里填）');
 
@@ -76,28 +80,33 @@ export async function discover({ trackId = '', maxQueriesPerTrack = 3, maxTokens
   if (!tracks.length) throw new Error('还没有赛道（先在设置里建赛道/关键词）');
 
   const existing = getRaces();
-  const existingNames = existing.map(r => r.name).slice(0, 60);
+  const existingNames = existing.map(r => r.name);           // 全部（不只是前 25 条）
   const candidates = [];
   const errors = [];
+  const expired = [];
   let queriesDone = 0;
+  const NOW = nowText();                                      // ← 每次扫描时从本机时钟读
 
   for (const tr of tracks) {
-    const kws = (tr.keywords || []).filter(Boolean).slice(0, 10);
+    const kws = (tr.keywords || []).filter(Boolean);
     if (!kws.length) continue;
     for (const kw of kws.slice(0, maxQueriesPerTrack)) {
       try {
         onProgress?.(`DeepSeek 联网搜「${kw}」…`);
 
-        const sys = `你在帮用户找「现在能报名 或 即将报名」的比赛/赛事/政策申报。请用联网搜索查最新信息。
+        const sys = `你在帮用户找「报名截止时间还没过、现在仍然可以报名」的比赛/赛事/政策申报。请用联网搜索查最新信息。
+⏰ 现在是：${NOW}（这是用户电脑的系统时间，判断「是否还能报名」一律以它为准；不要用你记忆里的日期）
+
 只输出 JSON，不要解释、不要 markdown。格式：
 {"items":[{"name":"赛事全名","url":"该赛事官方或报名页 URL（必须是搜索结果里真实出现的链接）","host":"主办方","regStart":"yyyy-mm-dd 或 空","regEnd":"yyyy-mm-dd 或 空","eventStart":"","eventEnd":"","nextStage":"下一阶段说明（如 3/15 线上初赛）","location":"城市","mode":"online|offline|hybrid","contact":"组委会联系人 姓名/电话（有就写）","prize":"奖金","note":"一句话简介","tags":["AI"],"confidence":"high|medium|low"}]}
 规则：
-- 只收录 ${new Date().getFullYear()} 年（含）以后还能报名或正在进行 的，不要已结束的。
-- 日期不确定就留空字符串，不要虚构。
-- url 必须来自搜索结果，不能编。
+- 【最重要】只收录「报名截止日期 ≥ ${clockToday()}（今天）」的赛事，也就是现在仍可报名 / 正在进行中的。报名已经截止的一律不要（即使它 2027 年才开赛）。
+- 只找到一条就报一条；【不限条数】—— 符合条件的全部列出来（不要只列 5 条或几条），有名有姓的都报。
+- 日期不确定就留空字符串，不要虚构。regEnd 空着 = 不确定，照样列。
+- url 必须来自搜索结果，不能编。**尽量给「该赛事的专门页面」**（赛事官网/报名页/官方公告页，链接里通常带赛事名或日期）；不要填网站首页（如 https://xxx.edu.cn/ 这种根路径）。找不到专门页才用搜索结果里最相关的那条。
 - 没有符合条件的就输出 {"items":[]}。
-- 最多 5 条；同名赛事只留一条。
-- 已知已有的（不用再报）：${existingNames.slice(0, 25).join('；')}`;
+- 同名赛事只留一条。
+- 已知已有的（不用再报）：${existingNames.join('；')}`;
 
         const res = await searchChat([
           { role: 'system', content: sys },
@@ -111,7 +120,10 @@ export async function discover({ trackId = '', maxQueriesPerTrack = 3, maxTokens
         const items = Array.isArray(parsed?.items) ? parsed.items : (Array.isArray(parsed) ? parsed : []);
         for (const it of items) {
           const c = cleanRace({ ...it, trackId: tr.id, keywordsHit: kw });
-          if (c && !isDuplicate(c, existing) && !isDuplicate(c, candidates)) candidates.push(c);
+          if (!c) continue;
+          // 本机时钟兜底：模型说「还能报」但 regEnd 已经过了今天的 → 丢掉（regEnd 空 = 不确定，保留）
+          if (!isStillOpen(c)) { expired.push(c.name); continue; }
+          if (!isDuplicate(c, existing) && !isDuplicate(c, candidates)) candidates.push(c);
         }
         queriesDone++;
         await sleep(300);
@@ -122,7 +134,7 @@ export async function discover({ trackId = '', maxQueriesPerTrack = 3, maxTokens
   }
 
   if (candidates.length) saveRaces([...existing, ...candidates]);
-  return { ok: errors.length === 0 || candidates.length > 0, queries: queriesDone, found: candidates.length, errors, candidates: candidates.map(c => c.name) };
+  return { ok: errors.length === 0 || candidates.length > 0, queries: queriesDone, found: candidates.length, errors, expired, candidates: candidates.map(c => c.name), now: NOW };
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -137,9 +149,12 @@ export async function trackProgress({ raceId = '' } = {}) {
   if (!targets.length) return { ok: true, tracked: 0, results: [], message: '没有「已报名 + 填了项目名」的赛事' };
 
   const results = [];
+  const NOW = nowText();                                      // ← 每次追踪时读本机时钟
   for (const r of targets) {
     try {
       const sys = `你是赛事进度识别器。请联网搜索：参赛项目「${r.myProject}」在赛事「${r.name}」中的最新状态（入围名单 / 晋级名单 / 决赛名单 / 获奖名单）。
+⏰ 现在是：${NOW}（用户电脑的系统时间，判断进度阶段以它为准）。
+
 只输出 JSON：{"status":"registered|submitted|initial|shortlist|final|award|not_shortlisted|unknown","evidence":"搜索结果里出现项目名的那句话（原文，没有就空）","url":"证据来源URL（真实搜到的；没有就空）","nextStage":"下一阶段时间或说明（有就写）"}
 规则：
 - 只有搜索结果里**明确出现**项目名/参赛者名字（或明确官方名单里有）才可判定为 shortlist/final/award/not_shortlisted。
@@ -161,7 +176,7 @@ export async function trackProgress({ raceId = '' } = {}) {
         all[idx] = {
           ...all[idx],
           myStatus: st,
-          myStatusAt: new Date().toISOString().slice(0, 10),
+          myStatusAt: clockToday(),
           myStatusEvidence: String(out?.url || (res.sources?.[0]?.url) || '').slice(0, 500),
           myStatusEvidenceText: String(out?.evidence || '').slice(0, 300),
           nextStage: String(out?.nextStage || all[idx].nextStage || '').slice(0, 200)
