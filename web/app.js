@@ -341,11 +341,11 @@ const PRESETS = [
   { id: 't_travel', zh: '文旅', en: 'Culture & Tourism', kw: ['文旅 大赛', '文创 大赛 2027'] }
 ];
 
-let wiz = { step: 0, locale: 'zh', picked: [], identity: '', region: '', skey: '', lkey: '', lbase: 'https://api.deepseek.com/v1', lmodel: 'deepseek-chat' };
+let wiz = { step: 0, locale: 'zh', picked: [], custom: [], identity: '', region: '', skey: '', lkey: '', lbase: 'https://api.deepseek.com/v1', lmodel: 'deepseek-chat' };
 const WIZ_STEPS = 4;
 
 function showWizard() {
-  wiz.step = 0; wiz.locale = S.cfg.locale || 'zh'; wiz.picked = [];
+  wiz.step = 0; wiz.locale = S.cfg.locale || 'zh'; wiz.picked = []; wiz.custom = [];
   $('#wizard').classList.remove('hidden'); renderWizard();
 }
 function renderWizard() {
@@ -363,13 +363,27 @@ function renderWizard() {
       <p class="muted" style="font-size:12px">${L === 'en' ? 'You can change the language any time in ⚙ Settings.' : '语言之后可在 ⚙ 设置 里随时改。'}</p>`;
     $$('#wizBody .chip').forEach(c => c.onclick = () => { wiz.locale = c.dataset.lang; renderWizard(); });
   } else if (wiz.step === 1) {
+    const C = L === 'en' ? { add: '＋ Custom direction', ph: 'e.g. Low-altitude economy, e-commerce, design, law…', kws: 'keywords (comma separated)', name: 'Direction name', del: 'remove' }
+                         : { add: '＋ 自定义方向', ph: '例如：低空经济、跨境电商、设计、法律…', kws: '关键词（逗号分隔）', name: '方向名称', del: '删除' };
     body.innerHTML = `<div class="field"><label>${esc(T.yourTracks)}</label>
-      <div class="chips">${PRESETS.map(p => `<span class="chip ${wiz.picked.includes(p.id) ? 'on' : ''}" data-p="${p.id}">${esc(L === 'en' ? p.en : p.zh)}</span>`).join('')}</div></div>`;
-    $$('#wizBody .chip').forEach(c => c.onclick = () => {
+      <div class="chips">${PRESETS.map(p => `<span class="chip ${wiz.picked.includes(p.id) ? 'on' : ''}" data-p="${p.id}">${esc(L === 'en' ? p.en : p.zh)}</span>`).join('')}</div></div>
+      <div class="field"><label style="color:var(--gold)">${esc(C.add)}</label>
+        ${wiz.custom.map((c, i) => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+          <input type="text" class="wc-name" data-i="${i}" value="${esc(c.name)}" placeholder="${esc(C.name)}" style="flex:0 0 180px">
+          <input type="text" class="wc-kw" data-i="${i}" value="${esc(c.kw)}" placeholder="${esc(C.kws)}" style="flex:1">
+          <button class="ghost" data-del="${i}" style="padding:6px 10px">✕</button></div>`).join('')}
+        <button class="ghost" id="wAddCustom" style="width:100%;border-style:dashed;margin-top:4px">${esc(C.add)}</button>
+        <p class="muted" style="font-size:12px;margin-top:6px">${L === 'en' ? 'Fill your own direction + keywords → AI will search those words.' : '填你自己的方向 + 关键词 → AI 就按这些词去搜。'}</p>
+      </div>`;
+    $$('#wizBody .chip[data-p]').forEach(c => c.onclick = () => {
       const id = c.dataset.p; const i = wiz.picked.indexOf(id);
       if (i >= 0) wiz.picked.splice(i, 1); else wiz.picked.push(id);
       renderWizard();
     });
+    $$('.wc-name').forEach(inp => inp.oninput = e => { wiz.custom[+e.target.dataset.i].name = e.target.value; });
+    $$('.wc-kw').forEach(inp => inp.oninput = e => { wiz.custom[+e.target.dataset.i].kw = e.target.value; });
+    $$('#wizBody [data-del]').forEach(b => b.onclick = () => { wiz.custom.splice(+b.dataset.del, 1); renderWizard(); });
+    $('#wAddCustom').onclick = () => { wiz.custom.push({ name: '', kw: '' }); renderWizard(); };
   } else if (wiz.step === 2) {
     const ids = L === 'en' ? [['dev', 'Independent dev'], ['student', 'Student'], ['founder', 'Founder'], ['researcher', 'Researcher']] : [['dev', '独立开发者'], ['student', '学生'], ['founder', '创业者 / 企业主'], ['researcher', '科研人员']];
     const regs = L === 'en' ? [['CN', 'China'], ['global', 'Other / Global']] : [['CN', '中国大陆'], ['global', '海外']];
@@ -393,11 +407,21 @@ function renderWizard() {
   B.onclick = () => { if (wiz.step > 0) { wiz.step--; renderWizard(); } };
   N.onclick = async () => {
     if (wiz.step < WIZ_STEPS - 1) {
-      if (wiz.step === 1 && !wiz.picked.length) { toast(T.yourTracks); return; }
+      if (wiz.step === 1) {
+        const goodC = wiz.custom.filter(c => c.name.trim());
+        if (!wiz.picked.length && !goodC.length) { toast(T.yourTracks); return; }
+      }
       wiz.step++; renderWizard(); return;
     }
     // finish
-    const tracks = wiz.picked.map(id => { const p = PRESETS.find(x => x.id === id); return { id: p.id, name: wiz.locale === 'en' ? p.en : p.zh, keywords: p.kw }; });
+    const pickedTracks = wiz.picked.map(id => { const p = PRESETS.find(x => x.id === id); return { id: p.id, name: wiz.locale === 'en' ? p.en : p.zh, keywords: p.kw }; });
+    const customTracks = wiz.custom.filter(c => c.name.trim()).map((c, i) => ({
+      id: 't_custom_' + Date.now().toString(36) + i,
+      name: c.name.trim(),
+      keywords: c.kw.split(/[,，;；\n]/).map(x => x.trim()).filter(Boolean)
+    }));
+    const tracks = [...pickedTracks, ...customTracks];
+    if (tracks.length) wiz.picked = tracks.map(x => x.id); // (for safety; not used after)
     await api('/api/config', {
       locale: wiz.locale, onboarded: true, identity: wiz.identity, region: wiz.region,
       tracks, search: { provider: 'tavily', apiKey: wiz.skey.trim() },
