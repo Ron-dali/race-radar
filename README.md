@@ -1,4 +1,4 @@
-# 赛事雷达 · Race Radar
+﻿# 赛事雷达 · Race Radar
 
 > **每天自动盯比赛** —— 报名、入围名单、晋级到决赛，一条时间线看完。
 > 一个本地运行的小工具，不联网服务、不放服务器、数据只在你自己的电脑上。
@@ -175,6 +175,18 @@ A：没搜到官方名单原文。工具**不猜测**。
 
 ---
 
+## 发布 / 分发
+
+```bash
+# 打 EXE（见上）后，把 build/race-radar.exe + README.md + LICENSE 打成一个 zip
+ps> Compress-Archive -Path build/race-radar.exe,README.md,LICENSE -DestinationPath race-radar-0.1.0-win-x64.zip
+```
+
+> 开源仓库**不含** `build/`（exe 在 Releases 里发）、`data/`（用户数据）、`设计文档/`（内部需求）。
+
+---
+
 ## License
 
 [MIT](LICENSE) · 随便用、可商用、可改，保留版权声明即可。
+
