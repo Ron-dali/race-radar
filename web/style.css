@@ -108,3 +108,29 @@ main{padding:16px 22px 60px;max-width:1500px;margin:0 auto}
 
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1d1d26;border:1px solid var(--gold-dim);color:var(--gold);padding:9px 18px;border-radius:999px;z-index:99}
 .empty{color:var(--muted);text-align:center;padding:40px 0}
+
+/* 详情 · 关键信息 3 格（主办方 / 含金量 / 奖金）*/
+.dhero{display:grid;grid-template-columns:1.15fr .9fr 1.2fr;gap:10px;margin:12px 0 10px}
+.dhero-cell{background:#0f0f15;border:1px solid var(--line);border-radius:9px;padding:10px 12px;min-width:0}
+.dhero-cell label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:5px}
+.dhero-v{font-size:14px;font-weight:600;line-height:1.4;word-break:break-word}
+.dhero-v.gold{color:var(--gold)}
+.small{font-size:11px;line-height:1.35;margin-top:4px}
+.pill.lv{font-weight:700}
+.lv-s{color:#ffd76a;border-color:#8a6f3a;background:#2a2110}
+.lv-a{color:#e6c07a;border-color:#6b5a2e;background:#1d1910}
+.lv-b{color:#9db4c9;border-color:#3a4a5a;background:#131a22}
+.lv-c{color:#8a8a99;border-color:var(--line);background:#14141a}
+.lv-none{color:var(--muted);border-color:var(--line)}
+.lvtag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:4px;padding:0 5px;margin-right:7px;border:1px solid;vertical-align:1px;cursor:default}
+.lvtag.lv-s{color:#ffd76a;border-color:#8a6f3a}
+.lvtag.lv-a{color:#e6c07a;border-color:#6b5a2e}
+.lvtag.lv-b{color:#9db4c9;border-color:#3a4a5a}
+.lvtag.lv-c{color:#8a8a99;border-color:var(--line)}
+.urlrow{display:flex;gap:10px;align-items:center;margin:8px 0 12px;flex-wrap:wrap}
+.urlbox{flex:1;min-width:240px;background:#0f0f15;border:1px solid var(--line);border-radius:8px;padding:8px 11px;overflow:hidden}
+.urlbox .urllink{display:block;color:#6a9fd8;font-size:12px;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+a.bigbtn{display:inline-block;text-decoration:none;background:var(--gold);color:#141008;border-radius:8px;padding:10px 18px;font-weight:800;white-space:nowrap}
+a.bigbtn:hover{filter:brightness(1.12)}
+a.openbtn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:8px;border:1px solid var(--gold-dim);border-radius:6px;color:var(--gold);text-decoration:none;font-size:13px;vertical-align:middle}
+a.openbtn:hover{background:#1a1608}

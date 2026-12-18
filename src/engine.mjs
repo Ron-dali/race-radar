@@ -43,6 +43,9 @@ function cleanRace(r) {
     mode: ['online', 'offline', 'hybrid'].includes(r.mode) ? r.mode : '',
     contact: String(r.contact || '').trim(),
     prize: String(r.prize || '').trim(),
+    // 含金量（AI 评估）：S/A/B/C，未评则空
+    level: ['S', 'A', 'B', 'C'].includes(String(r.level || '').toUpperCase()) ? String(r.level).toUpperCase() : '',
+    levelWhy: String(r.levelWhy || '').trim().slice(0, 200),
     note: String(r.note || '').trim().slice(0, 300),
     tags: Array.isArray(r.tags) ? r.tags.slice(0, 6).map(String) : [],
     status: 'open', priority: 2,
@@ -98,12 +101,20 @@ export async function discover({ trackId = '', maxQueriesPerTrack = 3, maxTokens
 ⏰ 现在是：${NOW}（这是用户电脑的系统时间，判断「是否还能报名」一律以它为准；不要用你记忆里的日期）
 
 只输出 JSON，不要解释、不要 markdown。格式：
-{"items":[{"name":"赛事全名","url":"该赛事官方或报名页 URL（必须是搜索结果里真实出现的链接）","host":"主办方","regStart":"yyyy-mm-dd 或 空","regEnd":"yyyy-mm-dd 或 空","eventStart":"","eventEnd":"","nextStage":"下一阶段说明（如 3/15 线上初赛）","location":"城市","mode":"online|offline|hybrid","contact":"组委会联系人 姓名/电话（有就写）","prize":"奖金","note":"一句话简介","tags":["AI"],"confidence":"high|medium|low"}]}
+{"items":[{"name":"赛事全名","url":"该赛事官方或报名页 URL（必须是搜索结果里真实出现的链接）","host":"主办方（谁办的，多个用顿号）","regStart":"yyyy-mm-dd 或 空","regEnd":"yyyy-mm-dd 或 空","eventStart":"","eventEnd":"","nextStage":"下一阶段说明（如 3/15 线上初赛）","location":"城市","mode":"online|offline|hybrid","contact":"组委会联系人 姓名/电话（有就写）","prize":"奖金/奖品（有就写，具体金额）","level":"S|A|B|C","levelWhy":"含金量判断依据，一句话（如：国家级主办 + 奖金 100 万 + 已办 5 届）","note":"一句话简介","tags":["AI"],"confidence":"high|medium|low"}]}
 规则：
 - 【最重要】只收录「报名截止日期 ≥ ${clockToday()}（今天）」的赛事，也就是现在仍可报名 / 正在进行中的。报名已经截止的一律不要（即使它 2027 年才开赛）。
 - 只找到一条就报一条；【不限条数】—— 符合条件的全部列出来（不要只列 5 条或几条），有名有姓的都报。
 - 日期不确定就留空字符串，不要虚构。regEnd 空着 = 不确定，照样列。
 - url 必须来自搜索结果，不能编。**尽量给「该赛事的专门页面」**（赛事官网/报名页/官方公告页，链接里通常带赛事名或日期）；不要填网站首页（如 https://xxx.edu.cn/ 这种根路径）。找不到专门页才用搜索结果里最相关的那条。
+- host 主办方：写**谁办的**（单位名）。搜不到就留空，不要编。
+- prize 奖励：有就写具体金额/奖品（如「一等奖 5 万元」「总奖金 100 万元」）；没有就留空。
+- **含金量 level** 按下面评（必须给）：
+  · S = 顶级：国家部委/国际知名机构主办，或奖金 ≥ 100 万元，或行业顶会/顶赛
+  · A = 高：省级/知名大厂/名校主办，且奖金 ≥ 10 万元 或 有较高行业认可度
+  · B = 中：区域/高校/普通机构主办，有一定规模
+  · C = 一般：小型/校内/新办/信息少的比赛
+  level 只能填 S/A/B/C 之一。levelWhy 用一句话写为什么（不超过 30 字，别夸大）。
 - 没有符合条件的就输出 {"items":[]}。
 - 同名赛事只留一条。
 - 已知已有的（不用再报）：${existingNames.join('；')}`;

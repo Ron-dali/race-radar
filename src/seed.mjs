@@ -29,6 +29,7 @@ export const SEED_RACES = [
     status: 'open', priority: 1,
     registered: false, myProject: '', myStatus: '', myStatusAt: '', myStatusEvidence: '',
     source: 'seed', sourceUrl: '', confidence: 'example',
+    level: 'A', levelWhy: '全国性赛事 + 一等奖 5 万元（示例）',
     addedAt: d(2026, 12, 18)
   },
   // ── 示例 2：即将开始报名 ──
@@ -49,6 +50,7 @@ export const SEED_RACES = [
     status: 'open', priority: 1,
     registered: false, myProject: '', myStatus: '', myStatusAt: '', myStatusEvidence: '',
     source: 'seed', sourceUrl: '', confidence: 'example',
+    level: 'A', levelWhy: '国家级人工智能创新应用赛事（示例）',
     addedAt: d(2026, 12, 18)
   },
   // ── 示例 3：创业大赛 ──
@@ -69,6 +71,7 @@ export const SEED_RACES = [
     status: 'open', priority: 2,
     registered: false, myProject: '', myStatus: '', myStatusAt: '', myStatusEvidence: '',
     source: 'seed', sourceUrl: '', confidence: 'example',
+    level: 'B', levelWhy: '面向中小企业的综合性赛事（示例）',
     addedAt: d(2026, 12, 18)
   },
   // ── 示例 4：政策申报 ──
@@ -89,6 +92,7 @@ export const SEED_RACES = [
     status: 'open', priority: 1,
     registered: false, myProject: '', myStatus: '', myStatusAt: '', myStatusEvidence: '',
     source: 'seed', sourceUrl: '', confidence: 'example',
+    level: 'S', levelWhy: '省级人才专项 + 最高 500 万元经费（示例）',
     addedAt: d(2026, 12, 18)
   },
   // ── 示例 5：已报名 + 已填项目名（演示「进度追踪」状态）──
@@ -111,6 +115,7 @@ export const SEED_RACES = [
     myStatus: 'final', myStatusAt: d(2026, 12, 15),
     myStatusEvidence: 'https://example.com/ai-startup-track/finalists',
     source: 'seed', sourceUrl: '', confidence: 'example',
+    level: 'A', levelWhy: 'AI 创业专项赛 + 5 万元奖金（示例）',
     addedAt: d(2026, 12, 18)
   },
   // ── 示例 6：已结束（灰色）──
@@ -131,6 +136,7 @@ export const SEED_RACES = [
     status: 'closed', priority: 3,
     registered: false, myProject: '', myStatus: '', myStatusAt: '', myStatusEvidence: '',
     source: 'seed', sourceUrl: '', confidence: 'example',
+    level: 'C', levelWhy: '年度创客大赛（示例·已结束）',
     addedAt: d(2026, 12, 18)
   }
 ];

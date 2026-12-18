@@ -146,11 +146,13 @@ function renderView() {
   html.push(`<h3 style="margin:18px 0 8px;font-size:15px">${esc(t('allRaces'))}</h3><div class="list">`);
   filtered.forEach(r => {
     const dl = daysLeft(r.regEnd);
+    const lv = LEVEL_META[r.level];
     html.push(`<div class="row" data-id="${r.id}">
       <div class="chk ${r.registered ? 'on' : ''}" data-act="toggle" title="${esc(t('markRegistered'))}">${r.registered ? '✓' : ''}</div>
-      <div><div class="t">${esc(r.name)} ${r.registered ? `<span class="regbadge">${esc(t('st_registered'))}</span>` : ''}${r.confirmed === false ? `<span class="discbadge">${esc(t('st_discovery'))}</span>` : ''}</div>
-        <div class="s">${esc(r.host || '')} · ${esc(t('location'))}: ${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}</div></div>
-      <div class="r">${r.regEnd ? esc(fmtMD(r.regStart)) + '–' + esc(fmtMD(r.regEnd)) : ''}${dl !== null ? ' · <b>' + (dl >= 0 ? 'D-' + dl : '—') + '</b>' : ''}</div>
+      <div><div class="t">${lv ? `<span class="lvtag ${lv.cls}" title="${esc(t('level') + ': ' + (r.levelWhy || ''))}">${esc(r.level)}</span>` : ''}${esc(r.name)} ${r.registered ? `<span class="regbadge">${esc(t('st_registered'))}</span>` : ''}${r.confirmed === false ? `<span class="discbadge">${esc(t('st_discovery'))}</span>` : ''}</div>
+        <div class="s">${esc(r.host || '—')} · ${esc(t('location'))}: ${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}${r.prize ? ' · ' + esc(t('prize').split(' ')[0]) + ' ' + esc(r.prize) : ''}</div></div>
+      <div class="r">${r.regEnd ? esc(fmtMD(r.regStart)) + '–' + esc(fmtMD(r.regEnd)) : ''}${dl !== null ? ' · <b>' + (dl >= 0 ? 'D-' + dl : '—') + '</b>' : ''}
+        ${r.url ? `<a class="openbtn" data-act="open" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(t('openOfficial'))}">↗</a>` : ''}</div>
     </div>`);
   });
   html.push('</div>');
@@ -162,7 +164,9 @@ function renderView() {
   $$('.card').forEach(c => c.onclick = () => openDetail(c.dataset.id));
   $$('.row').forEach(r => {
     r.onclick = (ev) => {
-      if (ev.target.dataset.act === 'toggle') { toggleRegistered(r.dataset.id); return; }
+      const act = ev.target.closest('[data-act]')?.dataset.act;
+      if (act === 'toggle') { toggleRegistered(r.dataset.id); return; }
+      if (act === 'open') { ev.stopPropagation(); return; }   // 让 <a> 自己开新窗口
       openDetail(r.dataset.id);
     };
   });
@@ -222,26 +226,40 @@ function ganttHTML(list) {
 
 /* ═══════════════════════ 详情 ═══════════════════════ */
 let detailId = null;
+const LEVEL_META = { S: { text: 'S · 顶级', cls: 'lv-s' }, A: { text: 'A · 高', cls: 'lv-a' }, B: { text: 'B · 中', cls: 'lv-b' }, C: { text: 'C · 一般', cls: 'lv-c' } };
+function levelBadge(r) {
+  const m = LEVEL_META[r.level]; if (!m) return `<span class="pill lv-none">${esc(t('level_none'))}</span>`;
+  return `<span class="pill lv ${m.cls}">${esc(m.text)}</span>`;
+}
 function openDetail(id) {
   const r = S.races.find(x => x.id === id); if (!r) return;
   detailId = id;
-  const rows = [];
-  const F = (label, val) => val ? `<div class="field"><label>${esc(label)}</label><div>${esc(val)}</div></div>` : '';
   const e = $('#detailBody');
+  const dl = daysLeft(r.regEnd);
+  const F = (label, val) => val ? `<div class="field"><label>${esc(label)}</label><div>${esc(val)}</div></div>` : '';
   e.innerHTML = `
     <h2>${esc(r.name)}</h2>
-    <div class="muted" style="margin-bottom:10px">${esc(r.host || '')} ${r.trackId && S.cfg.tracks.find(x => x.id === r.trackId) ? '· ' + esc(S.cfg.tracks.find(x => x.id === r.trackId).name) : ''}</div>
+    <div class="muted" style="margin-bottom:4px">${r.trackId && S.cfg.tracks.find(x => x.id === r.trackId) ? esc(S.cfg.tracks.find(x => x.id === r.trackId).name) : ''}</div>
+    <div class="dhero">
+      <div class="dhero-cell"><label>${esc(t('host'))}</label><div class="dhero-v">${esc(r.host || '—')}</div></div>
+      <div class="dhero-cell"><label>${esc(t('level'))}</label><div>${levelBadge(r)}${r.levelWhy ? `<div class="muted small">${esc(r.levelWhy)}</div>` : ''}</div></div>
+      <div class="dhero-cell"><label>${esc(t('prize'))}</label><div class="dhero-v gold">${esc(r.prize || t('notFound'))}</div></div>
+    </div>
+    <div class="urlrow">
+      <div class="urlbox"><span class="muted">${esc(t('officialUrl'))}</span><a href="${esc(r.url || '#')}" target="_blank" rel="noopener" class="urllink">${esc(r.url || '—')}</a></div>
+      ${r.url ? `<a class="primary bigbtn" id="dOpen" href="${esc(r.url)}" target="_blank" rel="noopener">↗ ${esc(t('openOfficial'))}</a>` : ''}
+    </div>
     <div class="cols2">
       <div class="field"><label>${esc(t('nextStage'))}</label><div>${esc(r.nextStage || '—')}</div></div>
       <div class="field"><label>${esc(t('location'))} / ${esc(t('mode'))}</label><div>${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}</div></div>
     </div>
     <div class="cols2">
-      <div class="field"><label>${esc(S.cfg.locale === 'en' ? 'Registration window' : '报名期')}</label><div>${esc(r.regStart || '—')} → ${esc(r.regEnd || '—')}${daysLeft(r.regEnd) !== null ? ' (' + (daysLeft(r.regEnd) >= 0 ? 'D-' + daysLeft(r.regEnd) : '已过') + ')' : ''}</div></div>
+      <div class="field"><label>${esc(S.cfg.locale === 'en' ? 'Registration window' : '报名期')}</label><div>${esc(r.regStart || '—')} → ${esc(r.regEnd || '—')}${dl !== null ? ' （' + (dl >= 0 ? 'D-' + dl : '已过') + '）' : ''}</div></div>
       <div class="field"><label>${esc(S.cfg.locale === 'en' ? 'Event period' : '比赛期')}</label><div>${esc(r.eventStart || '—')} → ${esc(r.eventEnd || '—')}</div></div>
     </div>
-    ${F(t('contact'), r.contact)}${F(t('prize'), r.prize)}${F(t('officialUrl'), '')}
-    ${r.url ? `<div style="margin:-6px 0 8px"><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:#6a9fd8">${esc(r.url)}</a></div>` : ''}
+    ${F(t('contact'), r.contact)}
     ${r.note ? `<div class="field"><label>${esc(S.cfg.locale === 'en' ? 'Notes' : '简介')}</label><div>${esc(r.note)}</div></div>` : ''}
+    ${r.tags && r.tags.length ? `<div class="field"><label>${esc(S.cfg.locale === 'en' ? 'Tags' : '标签')}</label><div>${r.tags.map(x => `<span class="kw">${esc(x)}</span>`).join(' ')}</div></div>` : ''}
     <hr style="border-color:var(--line);margin:14px 0">
     <div class="switch"><input type="checkbox" id="dReg" ${r.registered ? 'checked' : ''}><label for="dReg" style="cursor:pointer">${esc(t('markRegistered'))}</label></div>
     <div class="field"><label>${esc(t('myProjectName'))}</label><input type="text" id="dProj" value="${esc(r.myProject || '')}" placeholder="例如：我的项目名（用于自动搜入围名单）"></div>
