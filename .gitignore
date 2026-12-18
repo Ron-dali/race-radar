@@ -1,0 +1,16 @@
+# 用户数据 & 密钥 —— 绝不能提交
+data/
+data-*/
+node_modules/
+build/
+*.log
+.server.pid
+config.local.json
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# 内部需求文档（含 TBP 内部信息）—— 不进公开仓库
+设计文档/
+

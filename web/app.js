@@ -1,0 +1,437 @@
+/* 赛事雷达 · 前端单页（无框架） */
+'use strict';
+
+const S = {
+  cfg: null, races: [], scans: {}, i18n: { zh: {}, en: {} }, providers: [], statuses: [],
+  activeTrack: null, filter: 'all', scanning: false, dataDir: '', toastTimer: null
+};
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function t(k) { const loc = S.cfg?.locale || 'zh'; return (S.i18n[loc] || S.i18n.zh || {})[k] ?? k; }
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+
+async function load() {
+  const r = await (await fetch('/api/bootstrap')).json();
+  Object.assign(S, { cfg: r.cfg, races: r.races, scans: r.scans, i18n: r.i18n, providers: r.providers, statuses: r.statuses, dataDir: r.dataDir });
+  if (!S.activeTrack || !S.cfg.tracks.find(x => x.id === S.activeTrack)) S.activeTrack = S.cfg.tracks[0]?.id || null;
+}
+
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.remove('hidden');
+  clearTimeout(S.toastTimer); S.toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+/* ═══════════════════════ 顶栏 ═══════════════════════ */
+function applyStatic() {
+  document.documentElement.lang = S.cfg.locale === 'en' ? 'en' : 'zh-CN';
+  $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+}
+
+function trackRaces(tid) {
+  if (!tid) return S.races;
+  return S.races.filter(r => (r.trackId || '') === tid || !r.trackId);
+}
+
+function renderTabs() {
+  const el = $('#tabs'); el.innerHTML = '';
+  (S.cfg.tracks || []).forEach(tr => {
+    const n = S.races.filter(r => (r.trackId || '') === tr.id).length;
+    const d = document.createElement('div');
+    d.className = 'tab' + (tr.id === S.activeTrack ? ' active' : '');
+    d.dataset.id = tr.id;
+    d.innerHTML = `<span class="tn">${esc(tr.name)}</span><span class="cnt">${n}</span><span class="pencil" data-act="rename" title="${esc(t('renameTrack'))}">✎</span>`;
+    d.addEventListener('click', ev => {
+      if (ev.target.dataset.act === 'rename') { ev.stopPropagation(); renameTrack(tr.id); return; }
+      S.activeTrack = tr.id; render();
+    });
+    el.appendChild(d);
+  });
+  const add = document.createElement('div');
+  add.className = 'tab tab-add'; add.textContent = t('addTrack');
+  add.addEventListener('click', addTrack);
+  el.appendChild(add);
+}
+
+async function renameTrack(id) {
+  const tr = S.cfg.tracks.find(x => x.id === id); if (!tr) return;
+  const name = prompt(t('renameTrack'), tr.name); if (name == null) return;
+  tr.name = name.trim() || tr.name;
+  await api('/api/config', { tracks: S.cfg.tracks }); await load(); render();
+}
+async function addTrack() {
+  const name = prompt(t('addTrack').replace(/^＋\s*/, '')); if (!name || !name.trim()) return;
+  const kw = prompt(t('trackKeywords') + '（' + t('editKeywords') + ' — 用逗号分隔 / comma separated）', '');
+  const tr = { id: 't_' + Date.now().toString(36), name: name.trim(), keywords: (kw || '').split(/[,，;；\n]/).map(s => s.trim()).filter(Boolean) };
+  await api('/api/config', { tracks: [...(S.cfg.tracks || []), tr] });
+  await load(); S.activeTrack = tr.id; render();
+}
+
+/* ═══════════════════════ 日期工具 ═══════════════════════ */
+const DAY = 864e5;
+const parseD = s => { if (!s) return null; const d = new Date(s.length <= 10 ? s + 'T00:00:00' : s); return isNaN(d) ? null : d; };
+const iso = d => d.toISOString().slice(0, 10);
+const fmtMD = s => { const d = parseD(s); return d ? String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') : '—'; };
+const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const daysLeft = s => { const d = parseD(s); return d ? Math.ceil((d - today0()) / DAY) : null; };
+
+const MODE_LABEL = { online: { zh: '线上', en: 'Online' }, offline: { zh: '线下', en: 'Offline' }, hybrid: { zh: '线上 + 线下', en: 'Hybrid' } };
+function modeLabel(m) { if (!m) return '—'; return (MODE_LABEL[m] || {})[S.cfg.locale] || m; }
+
+const PROG_KEY = { registered: 'prog_registered', submitted: 'prog_submitted', initial: 'prog_initial', shortlist: 'prog_shortlist', final: 'prog_final', award: 'prog_award', not_shortlisted: 'prog_not', unknown: 'prog_unknown' };
+function progKey(st) { return PROG_KEY[st] || 'prog_unknown'; }
+
+/* ═══════════════════════ 视图 ═══════════════════════ */
+function render() {
+  applyStatic();
+  renderTabs();
+  renderBanner();
+  renderView();
+}
+
+function renderBanner() {
+  const b = $('#banner');
+  if (!S.cfg.onboarded) return b.classList.add('hidden');
+  if (!S.cfg.search?.apiKey || !S.cfg.llm?.apiKey) {
+    b.innerHTML = `<span><b>${esc(t('noKeyTitle'))}</b> — ${esc(t('noKeyBody'))}</span><button class="primary" id="bnGoSet">${esc(t('goSettings'))}</button>`;
+    b.classList.remove('hidden');
+    $('#bnGoSet').onclick = openSettings;
+  } else b.classList.add('hidden');
+}
+
+function renderView() {
+  const v = $('#view');
+  const list0 = trackRaces(S.activeTrack);
+  const tr = S.cfg.tracks.find(x => x.id === S.activeTrack) || { keywords: [] };
+  const today = today0();
+  const filtered = list0.filter(r => {
+    if (S.filter === 'registered') return r.registered;
+    if (S.filter === 'soon') { const dl = daysLeft(r.regEnd); return dl !== null && dl >= 0 && dl <= 30 && !r.registered; }
+    return true;
+  }).sort((a, b) => (a.regStart || '9999') < (b.regStart || '9999') ? -1 : 1);
+
+  const mine = list0.filter(r => r.registered);
+  const html = [];
+  html.push(`<div class="toolbar">
+    <button class="fbtn ${S.filter === 'all' ? 'on' : ''}" data-f="all">${esc(t('filterAll'))} · ${list0.length}</button>
+    <button class="fbtn ${S.filter === 'registered' ? 'on' : ''}" data-f="registered">${esc(t('filterRegistered'))} · ${mine.length}</button>
+    <button class="fbtn ${S.filter === 'soon' ? 'on' : ''}" data-f="soon">${esc(t('filterSoon'))}</button>
+  </div>`);
+  html.push(`<div class="kwbox"><span class="muted" style="font-size:12px">${esc(t('trackKeywords'))}:</span>${(tr.keywords || []).slice(0, 8).map(k => `<span class="kw">${esc(k)}</span>`).join('') || `<span class="muted" style="font-size:12px">—</span>`}<button class="kw more" id="editKw">✎ ${esc(t('editKeywords'))}</button></div>`);
+
+  if (mine.length) {
+    html.push(`<h3 style="margin:18px 0 8px;font-size:15px">${esc(t('myRaces'))}</h3><div class="cards">`);
+    mine.forEach(r => {
+      html.push(`<div class="card" data-id="${r.id}"><h3>${esc(r.name)}</h3>
+        <div class="meta"><span>${esc(r.myProject || '')}</span><span class="pill s ${r.myStatus || 'unknown'}">${esc(t(progKey(r.myStatus)))}</span></div>
+        <div class="meta" style="margin-top:6px">${esc(r.nextStage || '')}${r.myStatusAt ? ' · ' + r.myStatusAt : ''}</div></div>`);
+    });
+    html.push('</div>');
+  }
+
+  html.push(`<h3 style="margin:18px 0 8px;font-size:15px">${esc(t('gantt'))}</h3>`);
+  html.push(filtered.length ? ganttHTML(filtered) : `<div class="empty">${esc(t('st_open'))} — 0</div>`);
+
+  // 全部赛事 rows
+  html.push(`<h3 style="margin:18px 0 8px;font-size:15px">${esc(t('allRaces'))}</h3><div class="list">`);
+  filtered.forEach(r => {
+    const dl = daysLeft(r.regEnd);
+    html.push(`<div class="row" data-id="${r.id}">
+      <div class="chk ${r.registered ? 'on' : ''}" data-act="toggle" title="${esc(t('markRegistered'))}">${r.registered ? '✓' : ''}</div>
+      <div><div class="t">${esc(r.name)} ${r.registered ? `<span class="regbadge">${esc(t('st_registered'))}</span>` : ''}${r.confirmed === false ? `<span class="discbadge">${esc(t('st_discovery'))}</span>` : ''}</div>
+        <div class="s">${esc(r.host || '')} · ${esc(t('location'))}: ${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}</div></div>
+      <div class="r">${r.regEnd ? esc(fmtMD(r.regStart)) + '–' + esc(fmtMD(r.regEnd)) : ''}${dl !== null ? ' · <b>' + (dl >= 0 ? 'D-' + dl : '—') + '</b>' : ''}</div>
+    </div>`);
+  });
+  html.push('</div>');
+  v.innerHTML = html.join('');
+
+  // events
+  $$('.fbtn').forEach(b => b.onclick = () => { S.filter = b.dataset.f; render(); });
+  const ek = $('#editKw'); if (ek) ek.onclick = editKeywords;
+  $$('.card').forEach(c => c.onclick = () => openDetail(c.dataset.id));
+  $$('.row').forEach(r => {
+    r.onclick = (ev) => {
+      if (ev.target.dataset.act === 'toggle') { toggleRegistered(r.dataset.id); return; }
+      openDetail(r.dataset.id);
+    };
+  });
+  $$('.grow').forEach(g => g.onclick = () => openDetail(g.dataset.id));
+}
+
+async function editKeywords() {
+  const tr = S.cfg.tracks.find(x => x.id === S.activeTrack); if (!tr) return;
+  const cur = (tr.keywords || []).join(', ');
+  const s = prompt(t('trackKeywords') + ' — ' + t('editKeywords'), cur); if (s == null) return;
+  tr.keywords = s.split(/[,，;；\n]/).map(x => x.trim()).filter(Boolean);
+  await api('/api/config', { tracks: S.cfg.tracks }); await load(); render();
+}
+
+async function toggleRegistered(id) {
+  const r = S.races.find(x => x.id === id); if (!r) return;
+  const patch = { registered: !r.registered };
+  if (patch.registered && !r.myStatus) patch.myStatus = 'registered';
+  const res = await api('/api/patch-race', { id, patch });
+  Object.assign(r, res.race); render();
+}
+
+/* ═══════════════════════ 甘特图 ═══════════════════════ */
+function ganttHTML(list) {
+  // 时间范围：取所有日期 + 今天 → 首月到末月（最多 18 个月）
+  const ds = [];
+  list.forEach(r => ['regStart', 'regEnd', 'eventStart', 'eventEnd'].forEach(k => { const d = parseD(r[k]); if (d) ds.push(d); }));
+  ds.push(today0());
+  let min = new Date(Math.min(...ds)), max = new Date(Math.max(...ds));
+  let y0 = min.getFullYear(), m0 = min.getMonth();
+  let y1 = max.getFullYear(), m1 = max.getMonth();
+  if (y1 * 12 + m1 - (y0 * 12 + m0) > 17) { y1 = y0 + 1; m1 = m0 + 5; }
+  const months = [];
+  for (let i = 0; ; i++) { const yy = y0 + Math.floor((m0 + i) / 12), mm = ((m0 + i) % 12) + 1; months.push({ y: yy, m: mm }); if (yy === y1 && mm === m1) break; }
+  const startMs = new Date(y0, m0, 1).getTime();
+  const endMs = new Date(y1, m1 + 1, 1).getTime();
+  const pct = ms => Math.max(0, Math.min(100, (ms - startMs) / (endMs - startMs) * 100));
+  const bar = (a, b, cls) => {
+    const da = parseD(a), db = parseD(b) || da; if (!da) return '';
+    let l = pct(da.getTime()), w = pct(db.getTime() + DAY) - l; if (w < 0.6) w = 0.6; if (l + w > 100) w = 100 - l;
+    return `<div class="bar ${cls}" style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%"></div>`;
+  };
+  const head = `<div class="gantt-head"><div class="gnames muted">${esc(t('appName'))} · ${months.length}mo</div><div class="months">${months.map(m => `<span>${String(m.y).slice(2)}/${String(m.m).padStart(2, '0')}</span>`).join('')}</div></div>`;
+  const rows = list.map(r => {
+    const closed = r.status === 'closed' || (r.regEnd && daysLeft(r.regEnd) < 0 && (!r.eventEnd || daysLeft(r.eventEnd) < 0));
+    const cls = closed ? 'closed' : (r.registered ? 'registered' : '');
+    return `<div class="grow" data-id="${r.id}">
+      <div class="gnames"><div class="nm">${esc(r.name)}</div><div class="hst">${esc(r.host || '')}${r.regEnd ? ' · ' + esc(t('filterSoon')).replace('即将截止', '') + ' ' + esc(fmtMD(r.regEnd)) : ''}</div></div>
+      <div class="gtrack">
+        ${bar(r.regStart, r.regEnd, cls)}
+        ${bar(r.eventStart, r.eventEnd, 'event' + (closed ? ' closed' : ''))}
+        <div class="today" style="left:${pct(Date.now()).toFixed(2)}%"></div>
+      </div></div>`;
+  }).join('');
+  return `<div class="gantt">${head}${rows}<div class="legend"><span><i style="background:linear-gradient(90deg,#e6c07a,#b98f47)"></i>${esc(t('location')) === 'Location' ? 'Registration' : '报名期'}</span><span><i style="background:#4a6fa5"></i>${esc(S.cfg.locale === 'en' ? 'Event' : '赛事期')}</span><span><i style="background:#4fbf7a"></i>${esc(S.cfg.locale === 'en' ? 'Today' : '今天')}</span></span></div></div>`;
+}
+
+/* ═══════════════════════ 详情 ═══════════════════════ */
+let detailId = null;
+function openDetail(id) {
+  const r = S.races.find(x => x.id === id); if (!r) return;
+  detailId = id;
+  const rows = [];
+  const F = (label, val) => val ? `<div class="field"><label>${esc(label)}</label><div>${esc(val)}</div></div>` : '';
+  const e = $('#detailBody');
+  e.innerHTML = `
+    <h2>${esc(r.name)}</h2>
+    <div class="muted" style="margin-bottom:10px">${esc(r.host || '')} ${r.trackId && S.cfg.tracks.find(x => x.id === r.trackId) ? '· ' + esc(S.cfg.tracks.find(x => x.id === r.trackId).name) : ''}</div>
+    <div class="cols2">
+      <div class="field"><label>${esc(t('nextStage'))}</label><div>${esc(r.nextStage || '—')}</div></div>
+      <div class="field"><label>${esc(t('location'))} / ${esc(t('mode'))}</label><div>${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}</div></div>
+    </div>
+    <div class="cols2">
+      <div class="field"><label>${esc(S.cfg.locale === 'en' ? 'Registration window' : '报名期')}</label><div>${esc(r.regStart || '—')} → ${esc(r.regEnd || '—')}${daysLeft(r.regEnd) !== null ? ' (' + (daysLeft(r.regEnd) >= 0 ? 'D-' + daysLeft(r.regEnd) : '已过') + ')' : ''}</div></div>
+      <div class="field"><label>${esc(S.cfg.locale === 'en' ? 'Event period' : '比赛期')}</label><div>${esc(r.eventStart || '—')} → ${esc(r.eventEnd || '—')}</div></div>
+    </div>
+    ${F(t('contact'), r.contact)}${F(t('prize'), r.prize)}${F(t('officialUrl'), '')}
+    ${r.url ? `<div style="margin:-6px 0 8px"><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:#6a9fd8">${esc(r.url)}</a></div>` : ''}
+    ${r.note ? `<div class="field"><label>${esc(S.cfg.locale === 'en' ? 'Notes' : '简介')}</label><div>${esc(r.note)}</div></div>` : ''}
+    <hr style="border-color:var(--line);margin:14px 0">
+    <div class="switch"><input type="checkbox" id="dReg" ${r.registered ? 'checked' : ''}><label for="dReg" style="cursor:pointer">${esc(t('markRegistered'))}</label></div>
+    <div class="field"><label>${esc(t('myProjectName'))}</label><input type="text" id="dProj" value="${esc(r.myProject || '')}" placeholder="例如：我的项目名（用于自动搜入围名单）"></div>
+    <div class="field"><label>${esc(t('myStatus'))}</label><div><span class="pill s ${r.myStatus || 'unknown'}">${esc(t(progKey(r.myStatus)))}</span>${r.myStatusAt ? ' <span class="muted" style="font-size:12px">' + esc(r.myStatusAt) + '</span>' : ''}</div>
+      <div class="muted" style="font-size:11.5px;margin-top:5px">${esc(t('prog_note'))}</div>
+      ${r.myStatusEvidence ? `<div style="margin-top:4px;font-size:12px"><a href="${esc(r.myStatusEvidence)}" target="_blank" rel="noopener" style="color:#6a9fd8">${esc(r.myStatusEvidence)}</a></div>` : ''}
+      ${r.myStatusEvidenceText ? `<div class="muted" style="font-size:12px">${esc(r.myStatusEvidenceText)}</div>` : ''}
+    </div>
+    <div class="modal-foot">
+      ${r.confirmed === false ? `<button class="primary" id="dConfirm">${esc(t('st_confirm'))}</button>` : ''}
+      <button class="danger" id="dDel">${esc(t('delete'))}</button>
+      <span style="flex:1"></span>
+      <button class="ghost" id="dClose">${esc(t('close'))}</button>
+    </div>`;
+  $('#detail').classList.remove('hidden');
+
+  $('#dClose').onclick = () => $('#detail').classList.add('hidden');
+  $('#detail').onclick = (ev) => { if (ev.target.id === 'detail') $('#detail').classList.add('hidden'); };
+  $('#dReg').onchange = async () => { await patch(r.id, { registered: $('#dReg').checked, ...(($('#dReg').checked && !r.myStatus) ? { myStatus: 'registered' } : {}) }); };
+  $('#dProj').onchange = async () => { await patch(r.id, { myProject: $('#dProj').value.trim() }); };
+  const dc = $('#dConfirm'); if (dc) dc.onclick = async () => { await patch(r.id, { confirmed: true, confidence: 'high' }); $('#detail').classList.add('hidden'); };
+  $('#dDel').onclick = async () => {
+    if (!confirm(t('delete') + ' ?')) return;
+    const res = await api('/api/delete-race', { id: r.id });
+    S.races = S.races.filter(x => x.id !== r.id); $('#detail').classList.add('hidden'); render(); toast(t('delete') + ' ✓');
+  };
+}
+async function patch(id, p) {
+  const res = await api('/api/patch-race', { id, patch: p });
+  const i = S.races.findIndex(x => x.id === id); if (i >= 0) S.races[i] = res.race; render(); return res.race;
+}
+
+/* ═══════════════════════ 设置 ═══════════════════════ */
+function openSettings() {
+  const c = S.cfg;
+  const provOpts = (S.providers || []).map(p => `<option value="${esc(p.id)}" ${c.search.provider === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  const freq = [['manual', 'f_manual'], ['6h', 'f_6h'], ['daily', 'f_daily'], ['weekly', 'f_weekly']]
+    .map(([v, k]) => `<option value="${v}" ${c.scanFrequency === v ? 'selected' : ''}>${esc(t(k))}</option>`).join('');
+  $('#setBody').innerHTML = `
+    <div class="cols2">
+      <div class="field"><label>${esc(t('sLocale'))}</label><select id="sLocale"><option value="zh" ${c.locale === 'zh' ? 'selected' : ''}>中文</option><option value="en" ${c.locale === 'en' ? 'selected' : ''}>English</option></select></div>
+      <div class="field"><label>${esc(t('sFrequency'))}</label><select id="sFreq">${freq}</select></div>
+    </div>
+    <div class="switch"><input type="checkbox" id="sAuto" ${c.autostart ? 'checked' : ''}><label for="sAuto">${esc(t('sAutostart'))}</label></div>
+    <hr style="border-color:var(--line);margin:14px 0">
+    <div class="cols2">
+      <div class="field"><label>${esc(t('sProvider'))}</label><select id="sProv">${provOpts}</select></div>
+      <div class="field"><label>${esc(t('searchKey'))}</label><input type="password" id="sSkey" value="${esc(c.search.apiKey || '')}" placeholder="tvly-…"></div>
+    </div>
+    <div class="cols2">
+      <div class="field"><label>${esc(t('llmBase'))}</label><input type="text" id="sLbase" value="${esc(c.llm.baseUrl || '')}" placeholder="https://api.deepseek.com/v1"></div>
+      <div class="field"><label>${esc(t('llmModel'))}</label><input type="text" id="sLmodel" value="${esc(c.llm.model || '')}" placeholder="deepseek-chat"></div>
+    </div>
+    <div class="field"><label>${esc(t('llmKey'))}</label><input type="password" id="sLkey" value="${esc(c.llm.apiKey || '')}" placeholder="sk-…"></div>
+    <hr style="border-color:var(--line);margin:14px 0">
+    <div class="field"><label>${esc(t('trackKeywords'))} / ${esc(t('renameTrack'))}</label>
+      <div id="sTracks">${(c.tracks || []).map(tr => `
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+          <input type="text" class="tr-name" data-id="${tr.id}" value="${esc(tr.name)}" style="flex:0 0 150px">
+          <input type="text" class="tr-kw" data-id="${tr.id}" value="${esc((tr.keywords || []).join(', '))}" placeholder="kw1, kw2, kw3" style="flex:1">
+        </div>`).join('') || `<div class="muted">—</div>`}</div>
+    </div>
+    <div class="field"><label>${esc(t('sDataDir'))}</label><div class="muted" style="font-size:12px">${esc(S.dataDir)}</div></div>`;
+  $('#setReset').textContent = t('reset'); $('#setCancel').textContent = t('cancel'); $('#setSave').textContent = t('save');
+  $('#settings').classList.remove('hidden');
+}
+async function saveSettings() {
+  const c = { locale: $('#sLocale').value, scanFrequency: $('#sFreq').value, autostart: $('#sAuto').checked,
+    search: { provider: $('#sProv').value, apiKey: $('#sSkey').value.trim() },
+    llm: { baseUrl: $('#sLbase').value.trim(), model: $('#sLmodel').value.trim(), apiKey: $('#sLkey').value.trim() } };
+  const tracks = (S.cfg.tracks || []).map(tr => ({
+    id: tr.id,
+    name: ($('#sTracks input.tr-name[data-id="' + tr.id + '"]')?.value || tr.name).trim(),
+    keywords: ($('#sTracks input.tr-kw[data-id="' + tr.id + '"]')?.value || '').split(/[,，;；\n]/).map(x => x.trim()).filter(Boolean)
+  }));
+  c.tracks = tracks;
+  await api('/api/config', c); await load(); $('#settings').classList.add('hidden'); render(); toast(t('saved'));
+  // autostart 真实写入注册表（仅 Windows）
+  try { await api('/api/autostart', { on: c.autostart }); } catch { /* ignore */ }
+}
+$('#setSave').onclick = () => saveSettings().catch(e => alert(e.message));
+$('#setCancel').onclick = () => $('#settings').classList.add('hidden');
+$('#setReset').onclick = async () => {
+  if (!confirm(t('resetConfirm'))) return;
+  await api('/api/reset-config', {});
+  $('#settings').classList.add('hidden');
+  await load(); render(); showWizard();
+};
+
+/* ═══════════════════════ 向导 ═══════════════════════ */
+const PRESETS = [
+  { id: 't_ai', zh: 'AI 智能体', en: 'AI Agents', kw: ['AI 智能体 大赛', '大模型 应用 大赛', 'Agent 黑客松', '人工智能 创新创业 大赛'] },
+  { id: 't_startup', zh: '创业大赛', en: 'Startup contests', kw: ['创新创业大赛 报名', '创业大赛 2027', '创客 大赛'] },
+  { id: 't_policy', zh: '政策申报', en: 'Grants / Policy', kw: ['人才计划 申报', '专项资金 申报', '创业扶持 政策'] },
+  { id: 't_student', zh: '学生竞赛', en: 'Student contests', kw: ['大学生 竞赛 2027', '高校 创新创业 大赛'] },
+  { id: 't_hardware', zh: 'AI 硬件', en: 'AI Hardware', kw: ['智能硬件 大赛', '具身智能 大赛', '机器人 大赛'] },
+  { id: 't_edu', zh: '教育', en: 'Education', kw: ['教育 科技 大赛', 'AI 教学 大赛'] },
+  { id: 't_health', zh: '医疗健康', en: 'Healthcare', kw: ['医疗 AI 大赛', '智慧医疗 大赛'] },
+  { id: 't_agri', zh: '农业', en: 'Agriculture', kw: ['智慧农业 大赛', '农业 创新创业 大赛'] },
+  { id: 't_travel', zh: '文旅', en: 'Culture & Tourism', kw: ['文旅 大赛', '文创 大赛 2027'] }
+];
+
+let wiz = { step: 0, locale: 'zh', picked: [], identity: '', region: '', skey: '', lkey: '', lbase: 'https://api.deepseek.com/v1', lmodel: 'deepseek-chat' };
+const WIZ_STEPS = 4;
+
+function showWizard() {
+  wiz.step = 0; wiz.locale = S.cfg.locale || 'zh'; wiz.picked = [];
+  $('#wizard').classList.remove('hidden'); renderWizard();
+}
+function renderWizard() {
+  const L = wiz.locale;
+  const T = S.i18n[L] || S.i18n.zh;
+  $('#wizTitle').textContent = T.welcome;
+  $('#wizSub').textContent = L === 'en' ? 'Set up in 30 seconds. After this, opening the app shows the board directly.' : '30 秒设置。之后每次打开直接看。';
+  const body = $('#wizBody'); const B = $('#wizBack'); const N = $('#wizNext');
+  B.textContent = T.back; N.textContent = wiz.step < WIZ_STEPS - 1 ? T.next : T.start;
+  B.classList.toggle('hidden', wiz.step === 0);
+
+  if (wiz.step === 0) {
+    body.innerHTML = `<div class="field"><label>${esc(T.pickLang)}</label>
+      <div class="chips"><span class="chip ${L === 'zh' ? 'on' : ''}" data-lang="zh">中文</span><span class="chip ${L === 'en' ? 'on' : ''}" data-lang="en">English</span></div></div>
+      <p class="muted" style="font-size:12px">${L === 'en' ? 'You can change the language any time in ⚙ Settings.' : '语言之后可在 ⚙ 设置 里随时改。'}</p>`;
+    $$('#wizBody .chip').forEach(c => c.onclick = () => { wiz.locale = c.dataset.lang; renderWizard(); });
+  } else if (wiz.step === 1) {
+    body.innerHTML = `<div class="field"><label>${esc(T.yourTracks)}</label>
+      <div class="chips">${PRESETS.map(p => `<span class="chip ${wiz.picked.includes(p.id) ? 'on' : ''}" data-p="${p.id}">${esc(L === 'en' ? p.en : p.zh)}</span>`).join('')}</div></div>`;
+    $$('#wizBody .chip').forEach(c => c.onclick = () => {
+      const id = c.dataset.p; const i = wiz.picked.indexOf(id);
+      if (i >= 0) wiz.picked.splice(i, 1); else wiz.picked.push(id);
+      renderWizard();
+    });
+  } else if (wiz.step === 2) {
+    const ids = L === 'en' ? [['dev', 'Independent dev'], ['student', 'Student'], ['founder', 'Founder'], ['researcher', 'Researcher']] : [['dev', '独立开发者'], ['student', '学生'], ['founder', '创业者 / 企业主'], ['researcher', '科研人员']];
+    const regs = L === 'en' ? [['CN', 'China'], ['global', 'Other / Global']] : [['CN', '中国大陆'], ['global', '海外']];
+    body.innerHTML = `<div class="field"><label>${esc(T.yourIdentity)}</label><div class="chips">${ids.map(([v, n]) => `<span class="chip ${wiz.identity === v ? 'on' : ''}" data-idn="${v}">${esc(n)}</span>`).join('')}</div></div>
+      <div class="field"><label>${esc(T.yourRegion)}</label><div class="chips">${regs.map(([v, n]) => `<span class="chip ${wiz.region === v ? 'on' : ''}" data-reg="${v}">${esc(n)}</span>`).join('')}</div></div>`;
+    $$('[data-idn]').forEach(c => c.onclick = () => { wiz.identity = c.dataset.idn; renderWizard(); });
+    $$('[data-reg]').forEach(c => c.onclick = () => { wiz.region = c.dataset.reg; renderWizard(); });
+  } else {
+    body.innerHTML = `<div class="field"><label>${esc(T.searchKey)}</label><input type="password" id="wS" value="${esc(wiz.skey)}" placeholder="tvly-…"></div>
+      <div class="cols2">
+        <div class="field"><label>${esc(T.llmBase)}</label><input type="text" id="wB" value="${esc(wiz.lbase)}"></div>
+        <div class="field"><label>${esc(T.llmModel)}</label><input type="text" id="wM" value="${esc(wiz.lmodel)}"></div>
+      </div>
+      <div class="field"><label>${esc(T.llmKey)}</label><input type="password" id="wL" value="${esc(wiz.lkey)}" placeholder="sk-…"></div>
+      <p class="muted" style="font-size:12px">${L === 'en' ? 'These stay on your computer only. You can skip and add them later in ⚙ Settings.' : 'Key 只存在你自己电脑上。可以跳过，之后在 ⚙ 设置 里填。'}</p>`;
+    $('#wS').oninput = e => wiz.skey = e.target.value;
+    $('#wB').oninput = e => wiz.lbase = e.target.value;
+    $('#wM').oninput = e => wiz.lmodel = e.target.value;
+    $('#wL').oninput = e => wiz.lkey = e.target.value;
+  }
+  B.onclick = () => { if (wiz.step > 0) { wiz.step--; renderWizard(); } };
+  N.onclick = async () => {
+    if (wiz.step < WIZ_STEPS - 1) {
+      if (wiz.step === 1 && !wiz.picked.length) { toast(T.yourTracks); return; }
+      wiz.step++; renderWizard(); return;
+    }
+    // finish
+    const tracks = wiz.picked.map(id => { const p = PRESETS.find(x => x.id === id); return { id: p.id, name: wiz.locale === 'en' ? p.en : p.zh, keywords: p.kw }; });
+    await api('/api/config', {
+      locale: wiz.locale, onboarded: true, identity: wiz.identity, region: wiz.region,
+      tracks, search: { provider: 'tavily', apiKey: wiz.skey.trim() },
+      llm: { baseUrl: wiz.lbase.trim() || 'https://api.deepseek.com/v1', model: wiz.lmodel.trim() || 'deepseek-chat', apiKey: wiz.lkey.trim() }
+    });
+    await load(); $('#wizard').classList.add('hidden'); S.activeTrack = S.cfg.tracks[0]?.id || null;
+    // 如无赛事：写入示例
+    if (!S.races.length) await api('/api/seed', { tracks: true });
+    await load(); render();
+    if (!wiz.skey && !wiz.lkey) toast(T.noKeyTitle);
+  };
+}
+
+/* ═══════════════════════ 事件 ═══════════════════════ */
+$('#btnLang').onclick = async () => {
+  const next = S.cfg.locale === 'zh' ? 'en' : 'zh';
+  await api('/api/config', { locale: next }); await load(); render();
+};
+$('#btnSettings').onclick = openSettings;
+$('#btnScan').onclick = async () => {
+  if (S.scanning) return;
+  if (!S.cfg.search?.apiKey || !S.cfg.llm?.apiKey) { toast(t('noKeyTitle')); openSettings(); return; }
+  S.scanning = true; const btn = $('#btnScan'); btn.disabled = true; btn.textContent = '⏳ ' + t('scanning');
+  try {
+    const r = await api('/api/scan', { trackId: S.activeTrack || '' });
+    await load(); render(); toast(`+${r.discover.found} · tracked ${r.track.tracked}`);
+  } catch (e) { toast(e.message); }
+  finally { S.scanning = false; btn.disabled = false; btn.textContent = '🔍 ' + t('scanNow'); }
+};
+
+/* ═══════════════════════ 启动 ═══════════════════════ */
+(async function boot() {
+  await load();
+  applyStatic();
+  if (!S.cfg.onboarded) { $('#wizard').classList.remove('hidden'); showWizard(); renderTabs(); renderBanner(); return; }
+  render();
+})();

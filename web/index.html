@@ -1,0 +1,71 @@
+﻿<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>赛事雷达 · Race Radar</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2711%27 fill=%27none%27 stroke=%27%23e6c07a%27 stroke-width=%275%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%273%27 fill=%27%23e6c07a%27/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="app">
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="brand"><span class="logo">◎</span><b data-i18n="appName"></b></div>
+    <div class="top-actions">
+      <button id="btnLang" class="ghost" title="Language">中 / EN</button>
+      <button id="btnScan" class="primary">🔍 <span data-i18n="scanNow"></span></button>
+      <button id="btnSettings" class="ghost" title="Settings">⚙ <span data-i18n="settings"></span></button>
+    </div>
+  </header>
+
+  <!-- TAB 赛道 -->
+  <nav id="tabs" class="tabs"></nav>
+
+  <!-- 提示条 -->
+  <div id="banner" class="banner hidden"></div>
+
+  <!-- 视图 -->
+  <main id="view"></main>
+</div>
+
+<!-- 向导 -->
+<div id="wizard" class="modal hidden">
+  <div class="modal-card">
+    <h2 id="wizTitle"></h2>
+    <p id="wizSub" class="muted"></p>
+    <div id="wizBody"></div>
+    <div class="modal-foot">
+      <button id="wizBack" class="ghost hidden"></button>
+      <button id="wizNext" class="primary"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<div id="settings" class="modal hidden">
+  <div class="modal-card wide">
+    <h2 data-i18n="settings"></h2>
+    <div id="setBody"></div>
+    <div class="modal-foot">
+      <button id="setReset" class="danger"></button>
+      <span style="flex:1"></span>
+      <button id="setCancel" class="ghost"></button>
+      <button id="setSave" class="primary"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 详情 -->
+<div id="detail" class="modal hidden">
+  <div class="modal-card wide">
+    <div id="detailBody"></div>
+  </div>
+</div>
+
+<!-- 轻提示 -->
+<div id="toast" class="toast hidden"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

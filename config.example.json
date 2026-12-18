@@ -1,0 +1,23 @@
+{
+  "_comment": "示例配置。真正的配置在 data/config.json（首次向导自动生成）。这个文件只是说明字段含义，不要直接改成你的 key 后提交。",
+  "version": 1,
+  "locale": "zh",
+  "onboarded": true,
+  "identity": "founder",
+  "region": "CN",
+  "tracks": [
+    { "id": "t_demo", "name": "AI 智能体", "keywords": ["AI 智能体 大赛", "大模型 应用 大赛"] }
+  ],
+  "search": {
+    "provider": "tavily",
+    "apiKey": "tvly-你的-tavily-key"
+  },
+  "llm": {
+    "baseUrl": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "apiKey": "sk-你的模型-key"
+  },
+  "scanFrequency": "daily",
+  "autostart": false,
+  "lastScanAt": null
+}
