@@ -12,7 +12,7 @@ function log(...a) { console.log('[race-radar]', ...a); }
 
 async function runScan() {
   const cfg = store.getConfig();
-  if (!cfg.search?.apiKey || !cfg.llm?.apiKey) { log('无 API Key，跳过扫描'); return { skipped: true }; }
+  if (!cfg.llm?.apiKey) { log('无 DeepSeek API Key，跳过扫描'); return { skipped: true }; }
   try {
     const r1 = await discover({});
     const r2 = await trackProgress({});

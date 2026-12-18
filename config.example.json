@@ -8,14 +8,11 @@
   "tracks": [
     { "id": "t_demo", "name": "AI 智能体", "keywords": ["AI 智能体 大赛", "大模型 应用 大赛"] }
   ],
-  "search": {
-    "provider": "tavily",
-    "apiKey": "tvly-你的-tavily-key"
-  },
   "llm": {
     "baseUrl": "https://api.deepseek.com/v1",
     "model": "deepseek-chat",
-    "apiKey": "sk-你的模型-key"
+    "apiKey": "sk-你的-DeepSeek-key（模型 + 联网搜索共用这一把）",
+    "searchModel": "deepseek-flash"
   },
   "scanFrequency": "daily",
   "autostart": false,

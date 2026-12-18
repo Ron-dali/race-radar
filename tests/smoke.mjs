@@ -27,7 +27,7 @@ try {
   let r = await req('/api/bootstrap');
   ok('bootstrap.cfg exists', !!r.cfg, JSON.stringify(r).slice(0, 200));
   ok('bootstrap.i18n.zh + en', !!r.i18n?.zh?.appName && !!r.i18n?.en?.appName);
-  ok('bootstrap.providers has tavily', (r.providers || []).some(p => p.id === 'tavily'));
+  ok('bootstrap has no multi-provider list (DeepSeek-only)', Array.isArray(r.providers) && r.providers.length === 0);
   ok('onboarded=false on fresh install', r.cfg.onboarded === false);
 
   let h = await req('/');

@@ -60,8 +60,39 @@ export function extractJson(text) {
     if (ch === '{' || ch === '[') depth++;
     else if (ch === '}' || ch === ']') { depth--; if (depth === 0) { end = k; break; } }
   }
-  if (end < 0) throw new Error('JSON 不完整');
+  if (end < 0) {
+    // JSON 不完整（常见：模型思考把 max_tokens 用光，输出被截断）→ 尽量抢救：把已完整的 {...} 片断抠出来
+    const salvaged = salvageItems(s);
+    if (salvaged.length) return { items: salvaged, __truncated: true };
+    throw new Error('JSON 不完整');
+  }
   return JSON.parse(s.slice(0, end + 1));
+}
+
+/** 从被截断的 JSON 文本里抢救：找出所有「顶层数组里的完整对象」 */
+function salvageItems(s) {
+  const out = [];
+  // 找 "items" 后的 [ ，然后从那里逐个平衡抓 {...}
+  const m = s.match(/"items"\s*:\s*\[/);
+  let p = m ? m.index + m[0].length : s.indexOf('[') + 1;
+  if (p < 0) p = 0;
+  while (p < s.length) {
+    while (p < s.length && !'{'.includes(s[p]) && s[p] !== ']') p++;
+    if (p >= s.length || s[p] === ']') break;
+    // 平衡抓对象
+    let depth = 0, inStr = false, esc = false, end = -1;
+    for (let k = p; k < s.length; k++) {
+      const ch = s[k];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') { inStr = true; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}') { depth--; if (depth === 0) { end = k; break; } }
+    }
+    if (end < 0) break; // 最后一个不完整 → 放弃它
+    try { out.push(JSON.parse(s.slice(p, end + 1))); } catch { /* skip */ }
+    p = end + 1;
+  }
+  return out;
 }
 
 export async function chatJSON(messages, cfg, opts) {

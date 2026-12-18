@@ -55,8 +55,7 @@ export function defaultConfig() {
     identity: '',            // founder | student | dev | researcher | other
     region: '',              // CN | global | <省份>
     tracks: [],              // [{id,name,keywords:[]}]
-    search: { provider: 'tavily', apiKey: '' },
-    llm: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: 'deepseek-chat' },
+    llm: { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: 'deepseek-chat', searchModel: 'deepseek-flash' },
     scanFrequency: 'daily',  // manual | 6h | daily | weekly
     autostart: false,
     lastScanAt: null

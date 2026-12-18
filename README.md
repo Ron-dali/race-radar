@@ -1,4 +1,4 @@
-﻿# 赛事雷达 · Race Radar
+# 赛事雷达 · Race Radar
 
 > **每天自动盯比赛** —— 报名、入围名单、晋级到决赛，一条时间线看完。
 > 一个本地运行的小工具，不联网服务、不放服务器、数据只在你自己的电脑上。
@@ -37,15 +37,20 @@
 
 **不填 Key 也能用**：有 6 条示例数据 + 甘特图可看。要开「每日 AI 搜索」才需要 Key。
 
-### 两个 API Key 从哪来
+### 只要一把 **DeepSeek API Key**
 
-| 用途 | 服务 | 地址 | 大概费用 |
-|---|---|---|---|
-| **搜索** | **Tavily** | https://tavily.com | 有免费额度 |
-| **模型** | **DeepSeek**（或任何 OpenAI 兼容） | https://platform.deepseek.com | 很便宜 |
+| 用途 | 怎么用 | 费用 |
+|---|---|---|
+| **模型**（读网页、整理 JSON） | `deepseek-chat` · `https://api.deepseek.com/v1` | 按 token（很便宜）|
+| **联网搜索** | **DeepSeek 原生 `deepseek_web_search` 服务端工具**（`deepseek-flash`）| **只算 token、不另收费**（2026-11-18 起）|
 
-> 也支持 **Serper / Brave / Exa** 作为搜索服务（⚙ 设置 → 搜索服务）。
-> 模型支持任意 **OpenAI 兼容** 接口 —— 填 `baseUrl` + `key` + `model` 就行（通义 / 智谱 / Ollama 本地模型都可以）。
+**一把 Key 全包** —— 没有别的搜索服务要配，没有第二个 Key。
+Key 来自 https://platform.deepseek.com → API keys → 复制 `sk-…` → 填进 **⚙ 设置 → DeepSeek API Key**。
+
+> 说明：DeepSeek 的 `deepseek_web_search` 是**服务端工具**——在请求里 `tools:[{type:"deepseek_web_search"}]` 声明，模型自己决定什么时候搜、搜完带引用。我们用它一次完成「联网搜 + 输出 JSON」，所以不需要单独的搜索 API。
+> 官方文档：https://api-docs.deepseek.com/zh-cn/guides/web_tools/
+
+> 不填 Key 也能用：有 6 条示例数据 + 甘特图可看。要开「每日 AI 搜索」才需要 Key。
 
 ---
 
@@ -91,15 +96,15 @@ race-radar --reset         # 重置配置
 |---|---|
 | **抓取频率** | 手动 / 每 6 小时 / 每天（默认）/ 每周 |
 | **开机自启** | 勾选 → 写入 `HKCU\...\Run\RaceRadar` → 开机静默运行（`--boot`）|
-| 搜索服务 | Tavily（默认）/ Serper / Brave / Exa |
-| 模型 | 任意 OpenAI 兼容（默认 `https://api.deepseek.com/v1` · `deepseek-chat`）|
+| **DeepSeek API Key** | 唯一要填的 Key —— 模型 + 联网搜索共用（`deepseek-chat` + `deepseek_web_search` / `deepseek-flash`）|
+| 模型 | `https://api.deepseek.com/v1` · `deepseek-chat`（默认）|
 
 ---
 
 ## 它怎么工作（30 秒版）
 
 ```
-你的赛道关键词 ──▶ Tavily 搜索 ──▶ LLM 结构化（赛事名/日期/地点/联系人/链接）
+你的赛道关键词 ──▶ DeepSeek 联网搜索（deepseek_web_search）──▶ 模型直接回 JSON（赛事名/日期/地点/联系人/链接）
                                       │
                                       ├─► 写进 races.json（标「AI 发现 · 待确认」）
                                       │
@@ -120,7 +125,7 @@ race-radar --reset         # 重置配置
 git clone <this repo> && cd race-radar
 node src/cli.mjs                    # 开发运行（Node ≥ 20，无依赖）
 node tests/smoke.mjs                # 冒烟测试（15 项）
-node tests/e2e-mock.mjs             # 端到端（mock Tavily + LLM，13 项）
+node tests/e2e-mock.mjs             # 端到端（mock DeepSeek 原生联网，13 项）
 ```
 
 ### 目录
@@ -135,7 +140,7 @@ race-radar/
 │   ├── i18n.mjs          中文 / English 文案
 │   ├── seed.mjs          示例数据
 │   ├── autostart.mjs     开机自启（注册表）
-│   └── adapters/         search.mjs（Tavily/Serper/Brave/Exa）· llm.mjs（OpenAI 兼容）
+│   └── adapters/         deepseek-web.mjs（DeepSeek 原生联网 deepseek_web_search）· llm.mjs（chat + JSON 抽取）
 ├── web/                  index.html · app.js · style.css（无框架）
 ├── scripts/build-sea.mjs 打 SEA 单文件 exe（esbuild + postject）
 ├── tests/

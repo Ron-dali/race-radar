@@ -96,10 +96,13 @@ function render() {
   renderView();
 }
 
+/** 只用一个 DeepSeek Key：模型（deepseek-chat）+ 联网搜索（deepseek_web_search 服务端工具）*/
+function canSearch() { return !!S.cfg.llm?.apiKey; }
+
 function renderBanner() {
   const b = $('#banner');
   if (!S.cfg.onboarded) return b.classList.add('hidden');
-  if (!S.cfg.search?.apiKey || !S.cfg.llm?.apiKey) {
+  if (!canSearch()) {
     b.innerHTML = `<span><b>${esc(t('noKeyTitle'))}</b> — ${esc(t('noKeyBody'))}</span><button class="primary" id="bnGoSet">${esc(t('goSettings'))}</button>`;
     b.classList.remove('hidden');
     $('#bnGoSet').onclick = openSettings;
@@ -274,7 +277,6 @@ async function patch(id, p) {
 /* ═══════════════════════ 设置 ═══════════════════════ */
 function openSettings() {
   const c = S.cfg;
-  const provOpts = (S.providers || []).map(p => `<option value="${esc(p.id)}" ${c.search.provider === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
   const freq = [['manual', 'f_manual'], ['6h', 'f_6h'], ['daily', 'f_daily'], ['weekly', 'f_weekly']]
     .map(([v, k]) => `<option value="${v}" ${c.scanFrequency === v ? 'selected' : ''}>${esc(t(k))}</option>`).join('');
   $('#setBody').innerHTML = `
@@ -284,15 +286,11 @@ function openSettings() {
     </div>
     <div class="switch"><input type="checkbox" id="sAuto" ${c.autostart ? 'checked' : ''}><label for="sAuto">${esc(t('sAutostart'))}</label></div>
     <hr style="border-color:var(--line);margin:14px 0">
-    <div class="cols2">
-      <div class="field"><label>${esc(t('sProvider'))}</label><select id="sProv">${provOpts}</select></div>
-      <div class="field"><label>${esc(t('searchKey'))}</label><input type="password" id="sSkey" value="${esc(c.search.apiKey || '')}" placeholder="tvly-…"></div>
-    </div>
+    <div class="field"><label>${esc(t('llmKey'))}</label><input type="password" id="sLkey" value="${esc(c.llm.apiKey || '')}" placeholder="sk-…"><div class="muted" style="font-size:11px;margin-top:4px">${esc(t('dsOnlyHint'))}</div></div>
     <div class="cols2">
       <div class="field"><label>${esc(t('llmBase'))}</label><input type="text" id="sLbase" value="${esc(c.llm.baseUrl || '')}" placeholder="https://api.deepseek.com/v1"></div>
       <div class="field"><label>${esc(t('llmModel'))}</label><input type="text" id="sLmodel" value="${esc(c.llm.model || '')}" placeholder="deepseek-chat"></div>
     </div>
-    <div class="field"><label>${esc(t('llmKey'))}</label><input type="password" id="sLkey" value="${esc(c.llm.apiKey || '')}" placeholder="sk-…"></div>
     <hr style="border-color:var(--line);margin:14px 0">
     <div class="field"><label>${esc(t('trackKeywords'))} / ${esc(t('renameTrack'))}</label>
       <div id="sTracks">${(c.tracks || []).map(tr => `
@@ -307,7 +305,6 @@ function openSettings() {
 }
 async function saveSettings() {
   const c = { locale: $('#sLocale').value, scanFrequency: $('#sFreq').value, autostart: $('#sAuto').checked,
-    search: { provider: $('#sProv').value, apiKey: $('#sSkey').value.trim() },
     llm: { baseUrl: $('#sLbase').value.trim(), model: $('#sLmodel').value.trim(), apiKey: $('#sLkey').value.trim() } };
   const tracks = (S.cfg.tracks || []).map(tr => ({
     id: tr.id,
@@ -341,7 +338,7 @@ const PRESETS = [
   { id: 't_travel', zh: '文旅', en: 'Culture & Tourism', kw: ['文旅 大赛', '文创 大赛 2027'] }
 ];
 
-let wiz = { step: 0, locale: 'zh', picked: [], custom: [], identity: '', region: '', skey: '', lkey: '', lbase: 'https://api.deepseek.com/v1', lmodel: 'deepseek-chat' };
+let wiz = { step: 0, locale: 'zh', picked: [], custom: [], identity: '', region: '', lkey: '', lbase: 'https://api.deepseek.com/v1', lmodel: 'deepseek-chat' };
 const WIZ_STEPS = 4;
 
 function showWizard() {
@@ -392,14 +389,12 @@ function renderWizard() {
     $$('[data-idn]').forEach(c => c.onclick = () => { wiz.identity = c.dataset.idn; renderWizard(); });
     $$('[data-reg]').forEach(c => c.onclick = () => { wiz.region = c.dataset.reg; renderWizard(); });
   } else {
-    body.innerHTML = `<div class="field"><label>${esc(T.searchKey)}</label><input type="password" id="wS" value="${esc(wiz.skey)}" placeholder="tvly-…"></div>
+    body.innerHTML = `<div class="field"><label>${esc(T.llmKey)}</label><input type="password" id="wL" value="${esc(wiz.lkey)}" placeholder="sk-…"></div>
       <div class="cols2">
         <div class="field"><label>${esc(T.llmBase)}</label><input type="text" id="wB" value="${esc(wiz.lbase)}"></div>
         <div class="field"><label>${esc(T.llmModel)}</label><input type="text" id="wM" value="${esc(wiz.lmodel)}"></div>
       </div>
-      <div class="field"><label>${esc(T.llmKey)}</label><input type="password" id="wL" value="${esc(wiz.lkey)}" placeholder="sk-…"></div>
-      <p class="muted" style="font-size:12px">${L === 'en' ? 'These stay on your computer only. You can skip and add them later in ⚙ Settings.' : 'Key 只存在你自己电脑上。可以跳过，之后在 ⚙ 设置 里填。'}</p>`;
-    $('#wS').oninput = e => wiz.skey = e.target.value;
+      <p class="muted" style="font-size:12px">${L === 'en' ? 'One DeepSeek key is enough: it covers both the model (deepseek-chat) and the search — DeepSeek native web search (deepseek_web_search, deepseek-flash), included in token billing. Keys stay on your computer only. You can skip and add them later in ⚙ Settings.' : '只需一个 DeepSeek Key：模型（deepseek-chat）+ 联网搜索（DeepSeek 原生 deepseek_web_search，deepseek-flash，只算 token、不另收费）共用一把。Key 只存在你自己电脑上。可以跳过，之后在 ⚙ 设置 里填。'}</p>`;
     $('#wB').oninput = e => wiz.lbase = e.target.value;
     $('#wM').oninput = e => wiz.lmodel = e.target.value;
     $('#wL').oninput = e => wiz.lkey = e.target.value;
@@ -424,14 +419,14 @@ function renderWizard() {
     if (tracks.length) wiz.picked = tracks.map(x => x.id); // (for safety; not used after)
     await api('/api/config', {
       locale: wiz.locale, onboarded: true, identity: wiz.identity, region: wiz.region,
-      tracks, search: { provider: 'tavily', apiKey: wiz.skey.trim() },
+      tracks,
       llm: { baseUrl: wiz.lbase.trim() || 'https://api.deepseek.com/v1', model: wiz.lmodel.trim() || 'deepseek-chat', apiKey: wiz.lkey.trim() }
     });
     await load(); $('#wizard').classList.add('hidden'); S.activeTrack = S.cfg.tracks[0]?.id || null;
     // 如无赛事：写入示例
     if (!S.races.length) await api('/api/seed', { tracks: true });
     await load(); render();
-    if (!wiz.skey && !wiz.lkey) toast(T.noKeyTitle);
+    if (!wiz.lkey) toast(T.noKeyTitle);
   };
 }
 
@@ -443,7 +438,7 @@ $('#btnLang').onclick = async () => {
 $('#btnSettings').onclick = openSettings;
 $('#btnScan').onclick = async () => {
   if (S.scanning) return;
-  if (!S.cfg.search?.apiKey || !S.cfg.llm?.apiKey) { toast(t('noKeyTitle')); openSettings(); return; }
+  if (!canSearch()) { toast(t('noKeyTitle')); openSettings(); return; }
   S.scanning = true; const btn = $('#btnScan'); btn.disabled = true; btn.textContent = '⏳ ' + t('scanning');
   try {
     const r = await api('/api/scan', { trackId: S.activeTrack || '' });

@@ -8,7 +8,6 @@ import * as store from './store.mjs';
 import { SEED_RACES, SEED_TRACKS } from './seed.mjs';
 import { allStrings } from './i18n.mjs';
 import { discover, trackProgress, MY_STATUSES } from './engine.mjs';
-import { PROVIDER_LIST } from './adapters/search.mjs';
 import { setAutostart, getAutostart } from './autostart.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -69,7 +68,7 @@ export function createApp() {
           const races = store.getRaces();
           const scans = store.getScans();
           return send(res, 200, {
-            cfg, races, scans, providers: PROVIDER_LIST, statuses: MY_STATUSES,
+            cfg, races, scans, providers: [], statuses: MY_STATUSES,
             i18n: { zh: allStrings('zh'), en: allStrings('en') },
             dataDir: store.dataDir(),
             state: { scanning, progress: lastProgress }
