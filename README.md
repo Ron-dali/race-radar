@@ -4,6 +4,20 @@
 > 一个本地运行的小工具，不联网服务、不放服务器、数据只在你自己的电脑上。
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](#-license)
+[![Windows EXE](https://img.shields.io/badge/Windows-EXE%20%E2%80%A2%20v0.1.0-blue)](https://github.com/Ron-dali/race-radar/releases)
+
+**⬇️ 下载最新版（Windows）**：<https://github.com/Ron-dali/race-radar/releases>
+（解压 `赛事雷达-发布.zip` → 双击 `race-radar.exe`）
+
+![主界面：时间线列表](docs/screenshot-main.png)
+
+<details>
+<summary>更多截图（首次向导 · 详情页）</summary>
+
+![首次向导](docs/screenshot-wizard.png)
+![详情页](docs/screenshot-detail.png)
+
+</details>
 
 ---
 
@@ -21,7 +35,7 @@
 
 ## 快速开始（Windows EXE）
 
-1. 下载解压，双击 **`race-radar.exe`**
+1. **下载**：到 <https://github.com/Ron-dali/race-radar/releases> 下载 zip，解压，双击 **`race-radar.exe`**
    > 首次运行 Windows 可能提示「已保护你的电脑」→ 点 **更多信息 → 仍要运行**（无签名的原因）
 2. 浏览器自动打开 `http://127.0.0.1:3344` → **首次向导**（4 步）
 3. 之后每次双击 → **直接进主界面**（不用再填）
@@ -140,7 +154,7 @@ race-radar --reset         # 重置配置
 ## 开发
 
 ```bash
-git clone <this repo> && cd race-radar
+git clone https://github.com/Ron-dali/race-radar.git && cd race-radar
 node src/cli.mjs                    # 开发运行（Node ≥ 20，无依赖）
 node tests/smoke.mjs                # 冒烟测试（15 项）
 node tests/e2e-mock.mjs             # 端到端（mock DeepSeek 原生联网，22 项）
