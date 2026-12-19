@@ -145,6 +145,7 @@ export async function discover({ trackId = '', maxQueriesPerTrack = DEFAULT_MAX_
   const expired = [];
   let queriesDone = 0;
   let planned = 0, done = 0;
+  let seedsRemoved = 0;
   const t0 = Date.now();
   const NOW = nowText();                                      // ← 每次扫描时从本机时钟读
 
@@ -219,12 +220,19 @@ export async function discover({ trackId = '', maxQueriesPerTrack = DEFAULT_MAX_
     cursorMap[tr.id] = nextCursor;
   }
 
-  if (candidates.length) saveRaces([...existing, ...candidates]);
+  // 只要已经有「真赛事」（这次搜到的，或以前留下的），就把示例数据（source:'seed'）全部清掉
+  const isSeed = (r) => r && (r.source === 'seed' || /^seed_/.test(String(r.id || '')));
+  const seeds = existing.filter(isSeed);
+  const kept = existing.filter(r => !isSeed(r));
+  const real = kept.length > 0 || candidates.length > 0;
+  const dropSeeds = real && seeds.length > 0;
+  if (candidates.length || dropSeeds) saveRaces([...kept, ...candidates]);
+  if (dropSeeds) seedsRemoved = seeds.length;
   // 存轮换游标（只更新本次涉及赛道的 cursor）
   try { saveConfig({ scanCursor: cursorMap }); } catch { /* ignore */ }
   const elapsedMs = Date.now() - t0;
-  onProgress?.({ stage: 'done', index: done, total: planned, keyword: '', elapsedMs, found: candidates.length, errors: errors.length, expired: expired.length });
-  return { ok: errors.length === 0 || candidates.length > 0, queries: queriesDone, planned, found: candidates.length, errors, expired, candidates: candidates.map(c => c.name), now: NOW, elapsedMs };
+  onProgress?.({ stage: 'done', index: done, total: planned, keyword: '', elapsedMs, found: candidates.length, errors: errors.length, expired: expired.length, seedsRemoved });
+  return { ok: errors.length === 0 || candidates.length > 0, queries: queriesDone, planned, found: candidates.length, errors, expired, candidates: candidates.map(c => c.name), now: NOW, elapsedMs, seedsRemoved };
 }
 
 // ══════════════════════════════════════════════════════════════

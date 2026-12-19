@@ -67,9 +67,18 @@ try {
     llm: { baseUrl: `http://127.0.0.1:${mockPort}/v1`, apiKey: 'sk-mock', model: 'deepseek-chat' }
   });
 
+  // ── 先塞几条「示例」数据（source:'seed'）→ 第一次真搜到东西后应被自动清掉 ──
+  store.saveRaces([
+    { id: 'seed_01', source: 'seed', name: '示例 · 全国 AI 智能体应用大赛（2027 届）', trackId: 't1', url: 'https://example.com/agent-contest' },
+    { id: 'seed_02', source: 'seed', name: '示例 · 全国人工智能创新应用大赛（第四届）', trackId: 't1', url: 'https://example.com/ai-innovation' }
+  ]);
+  ok('seeded 2 sample races before first scan', store.getRaces().length === 2);
+
   const r1 = await engine.discover({});
   console.log('discover:', JSON.stringify(r1).slice(0, 300));
   ok('discover found 1 valid race (无 url 的丢弃)', r1.found === 1, JSON.stringify(r1));
+  ok('first real scan auto-removed sample data (seedsRemoved=2)', r1.seedsRemoved === 2, JSON.stringify(r1).slice(0, 300));
+  ok('no seed_* left after first scan', !store.getRaces().some(x => x.source === 'seed' || /^seed_/.test(x.id || '')), JSON.stringify(store.getRaces().map(x => x.id)));
   ok('discover used deepseek_web_search tool', !!gotReq && gotReq.tools?.[0]?.type === 'deepseek_web_search', JSON.stringify(gotReq?.tools));
   ok('discover used deepseek-flash model', gotReq?.model === 'deepseek-flash', gotReq?.model);
 

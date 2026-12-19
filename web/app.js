@@ -565,6 +565,8 @@ $('#btnScan').onclick = async () => {
     const f = r.discover?.found ?? 0, ex = (r.discover?.expired || []).length, er = (r.discover?.errors || []).length, sec = Math.round((r.discover?.elapsedMs || 0) / 1000);
     const loc = S.cfg.locale === 'en';
     let msg = (loc ? `New: ${f}` : `新发现 ${f} 条`) + (loc ? ` · ${sec}s` : ` · 用时 ${sec}s`);
+    const sr = r.discover?.seedsRemoved ?? 0;
+    if (sr) msg += loc ? ` · sample data removed (${sr})` : ` · 已清示例 ${sr} 条`;
     if (ex) msg += loc ? ` · skipped ${ex} expired` : ` · 剔除 ${ex} 条已过期`;
     if (er) msg += loc ? ` · ${er} errors` : ` · ${er} 个查询失败`;
     msg += loc ? ` · progress: ${r.track?.tracked ?? 0}` : ` · 进度追踪 ${r.track?.tracked ?? 0} 条`;
