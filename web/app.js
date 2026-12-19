@@ -166,14 +166,16 @@ function renderView() {
   }
   v.innerHTML = html.join('');
 
-  // events
+  // 事件
   $$('.fbtn').forEach(b => b.onclick = () => { S.filter = b.dataset.f; render(); });
   const ek = $('#editKw'); if (ek) ek.onclick = editKeywords;
   const ar = $('#btnAddRace'); if (ar) ar.onclick = openAddRace;
   if (S.scanning && S.scanState) paintScanBox();
+  wireSplitter();
   $$('.card').forEach(c => c.onclick = () => openDetail(c.dataset.id));
   $$('.row').forEach(r => {
     r.onclick = (ev) => {
+      if (ev.target.closest('.tl-split')) return;              // 分隔条不响应"开详情"
       const act = ev.target.closest('[data-act]')?.dataset.act;
       if (act === 'toggle') { ev.stopPropagation(); toggleRegistered(r.dataset.id); return; }
       if (act === 'open') { ev.stopPropagation(); return; }   // 让 <a> 自己开新窗口
@@ -181,6 +183,59 @@ function renderView() {
       if (act === 'restore') { ev.stopPropagation(); restoreRace(r.dataset.id); return; }
       openDetail(r.dataset.id);
     };
+  });
+}
+
+/* ═══════════════════════ 左右分隔条（赛事信息 ↔ 甘特图）═══════════════════════
+   左列宽度存在 localStorage（rr_tl_left，px），拖动竖杠实时改 --tl-left
+*/
+const TL_LEFT_KEY = 'rr_tl_left';
+const TL_LEFT_DEFAULT = 560;
+function tlLeft() {
+  try { const v = parseInt(localStorage.getItem(TL_LEFT_KEY) || '', 10); return Number.isFinite(v) && v >= 180 ? v : TL_LEFT_DEFAULT; } catch { return TL_LEFT_DEFAULT; }
+}
+function tlLeftMax() { return Math.max(220, window.innerWidth - 292 - 10 - 42 - 180 - 60); }
+function clampTlLeft(v) { return Math.max(180, Math.min(Math.round(v), tlLeftMax())); }
+function wireSplitter() {
+  const tl = document.querySelector('.timeline');
+  if (!tl) return;
+  tl.style.setProperty('--tl-left', clampTlLeft(tlLeft()) + 'px');
+  if (wireSplitter.bound) return;
+  wireSplitter.bound = true;
+  let drag = null;
+  document.addEventListener('pointerdown', ev => {
+    const sp = ev.target.closest && ev.target.closest('.tl-split'); if (!sp) return;
+    const t = sp.closest('.timeline'); if (!t) return;
+    // ⚠️ 不要在 pointerdown 里 preventDefault —— 会吞掉 dblclick（双击恢复默认就失效了）
+    ev.stopPropagation();
+    drag = { tl: t, startX: ev.clientX, startLeft: tlLeft(), sp, moved: false };
+    try { sp.setPointerCapture(ev.pointerId); } catch {}
+    document.body.classList.add('resizing');
+  });
+  document.addEventListener('pointermove', ev => {
+    if (!drag) return;
+    ev.preventDefault();
+    const nl = clampTlLeft(drag.startLeft + (ev.clientX - drag.startX));
+    drag.tl.style.setProperty('--tl-left', nl + 'px');
+    drag.last = nl; drag.moved = true;
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    if (drag.last && drag.moved) { try { localStorage.setItem(TL_LEFT_KEY, String(drag.last)); } catch {} }
+    try { drag.sp.releasePointerCapture && drag.sp.releasePointerCapture(1); } catch {}
+    drag = null; document.body.classList.remove('resizing');
+  };
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+  // 双击竖杠 → 恢复默认宽度
+  document.addEventListener('dblclick', ev => {
+    const sp = ev.target.closest && ev.target.closest('.tl-split'); if (!sp) return;
+    const t = sp.closest('.timeline'); if (!t) return;
+    try { localStorage.removeItem(TL_LEFT_KEY); } catch {}
+    t.style.setProperty('--tl-left', TL_LEFT_DEFAULT + 'px');
+  });
+  window.addEventListener('resize', () => {
+    const t = document.querySelector('.timeline'); if (t) t.style.setProperty('--tl-left', clampTlLeft(tlLeft()) + 'px');
   });
 }
 
@@ -276,9 +331,10 @@ function timelineHTML(list) {
   const endMs = new Date(y1, m1 + 1, 1).getTime();
   const pct = ms => Math.max(0, Math.min(100, (ms - startMs) / (endMs - startMs) * 100));
   const legend = `<div class="legend tl-legend"><span><i style="background:linear-gradient(90deg,#e6c07a,#b98f47)"></i>${esc(S.cfg.locale === 'en' ? 'Registration' : '报名期')}</span><span><i style="background:#4a6fa5"></i>${esc(S.cfg.locale === 'en' ? 'Event' : '赛事期')}</span><span><i style="background:#4fbf7a"></i>${esc(S.cfg.locale === 'en' ? 'Today' : '今天')}</span></div>`;
-  const head = `<div class="tl-head"><div class="tl-head-empty muted">${esc(t('appName'))} · ${months.length}mo</div><div class="months">${months.map(m => `<span>${String(m.y).slice(2)}/${String(m.m).padStart(2, '0')}</span>`).join('')}</div>${legend}</div>`;
+  const head = `<div class="tl-head"><div class="tl-head-empty muted">${esc(t('appName'))} · ${months.length}mo</div><div class="tl-split tl-split-head" data-split title="${esc(t('dragHint'))}"></div><div class="months">${months.map(m => `<span>${String(m.y).slice(2)}/${String(m.m).padStart(2, '0')}</span>`).join('')}</div>${legend}</div>`;
   const rows = list.map(r => `<div class="row${r.registered ? ' regtop' : ''}" data-id="${r.id}">
       ${rowInfoHTML(r)}
+      <div class="tl-split" data-split title="${esc(t('dragHint'))}"></div>
       ${ganttCellHTML(r, pct)}
       ${rowActionsHTML(r, false)}
     </div>`).join('');
