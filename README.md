@@ -3,11 +3,22 @@
 > **每天自动盯比赛** —— 报名、入围名单、晋级到决赛，一条时间线看完。
 > 一个本地运行的小工具，不联网服务、不放服务器、数据只在你自己的电脑上。
 
+**English:** Race Radar is a local, privacy-first **AI hackathon & contest deadline tracker** for Windows —
+it searches for competitions you can still enter, shows **registration deadlines on a timeline / Gantt**,
+and tracks whether **your project made the shortlist / final / awards list**.
+Keep an eye on hackathons, startup competitions, innovation contests and government grant programs.
+One DeepSeek API key → web search + AI extraction. Multilingual UI (中文 / English), MIT license, single-file EXE.
+
+**关键词 / Keywords**：赛事雷达 · 比赛报名截止 · 竞赛日历 · 黑客松 · 创业大赛 · 政策申报 · 入围名单 · 晋级名单 ·
+hackathon tracker · contest deadline tracker · competition calendar · hackathon deadline reminder · AI contest aggregator
+
+[English version → README.en.md](README.en.md)
+
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](#-license)
 [![Windows EXE](https://img.shields.io/badge/Windows-EXE%20%E2%80%A2%20v0.1.0-blue)](https://github.com/Ron-dali/race-radar/releases)
 
 **⬇️ 下载最新版（Windows）**：<https://github.com/Ron-dali/race-radar/releases>
-（解压 `赛事雷达-发布.zip` → 双击 `race-radar.exe`）
+（下载 `race-radar-0.1.0-win-x64.zip` → 解压 → 双击 `race-radar.exe`）
 
 ![主界面：时间线列表](docs/screenshot-main.png)
 
@@ -30,6 +41,12 @@
 - 📄 **详情页** —— 顶部三格：**主办方** · **含金量（S/A/B/C + 判断依据）** · **奖金/奖励**；下面：下一阶段时间、地点、线上还是线下、组委会联系人、官网；**金色「↗ 一键打开报名官网」大按钮**（列表行右侧也有 ↗ 小按钮）
 - 🌐 中文 / English
 - 💻 Windows 单文件 EXE，双击即用（也可 `node src/cli.mjs`）
+
+**适合谁 / Who is this for?** 打 AI 黑客松、创业大赛、创新比赛、学生竞赛、政策申报的个人/团队/学生/创业者 ——
+再也不用一个个官网翻「报名截止没」；也不用每天手动搜「我入围了没」。也适合想管很多比赛的信息收集党。
+Hackathon-goers, student teams, founders applying for startup contests & grants — anyone tired of missing registration deadlines.
+
+**不做什么 / Not for**：不是赛事官网、不代报名、不卖课；不联网上服务器（数据只在你电脑 `data/` 里）。
 
 ---
 
