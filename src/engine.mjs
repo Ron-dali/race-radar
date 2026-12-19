@@ -243,7 +243,7 @@ export async function trackProgress({ raceId = '' } = {}) {
   if (!cfg.llm?.apiKey) throw new Error('缺少 DeepSeek API Key（⚙ 设置里填）');
 
   const all = getRaces();
-  const targets = all.filter(r => r.registered && r.myProject && (!raceId || r.id === raceId));
+  const targets = all.filter(r => !r.hidden && r.registered && r.myProject && (!raceId || r.id === raceId));
   if (!targets.length) return { ok: true, tracked: 0, results: [], message: '没有「已报名 + 填了项目名」的赛事' };
 
   const results = [];

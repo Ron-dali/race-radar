@@ -148,6 +148,20 @@ export function createApp() {
           const ok = store.deleteRace(b.id);
           return send(res, 200, { ok });
         }
+        // 隐藏（软删除）：列表不显示、下次搜索不再报、可恢复
+        if (p === '/api/hide-race' && m === 'POST') {
+          const b = await readBody(req);
+          const r = store.patchRace(b.id, { hidden: true, hiddenAt: new Date().toISOString() });
+          if (!r) return send(res, 404, { ok: false, error: 'race not found' });
+          return send(res, 200, { ok: true, race: r });
+        }
+        // 恢复被隐藏的赛事
+        if (p === '/api/restore-race' && m === 'POST') {
+          const b = await readBody(req);
+          const r = store.patchRace(b.id, { hidden: false, hiddenAt: '' });
+          if (!r) return send(res, 404, { ok: false, error: 'race not found' });
+          return send(res, 200, { ok: true, race: r });
+        }
         // 清理重复赛事（同赛事多版本 → 只留信息更全的一条）
         if (p === '/api/clean-duplicates' && m === 'POST') {
           try {

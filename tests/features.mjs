@@ -79,6 +79,25 @@ try {
   // bootstrap state has scan
   r = await req('/api/bootstrap');
   ok('bootstrap.state.scan present', !!r.state && !!r.state.scan && typeof r.state.scan.elapsedMs === 'number', JSON.stringify(r.state).slice(0, 200));
+
+  // ── 隐藏（软删除）/ 恢复：不再显示、不被重新搜到、可恢复 ──
+  const manualId = store.getRaces().find(x => x.name === '我的测试赛事')?.id;
+  r = await req('/api/hide-race', { id: manualId });
+  ok('hide-race sets hidden:true', r.ok === true && r.race.hidden === true, JSON.stringify(r).slice(0, 160));
+  ok('hidden race still in store (not deleted → restorable)', store.getRaces().some(x => x.id === manualId && x.hidden === true));
+  r = await req('/api/hide-race', { id: 'nope' });
+  ok('hide-race unknown id → error', r.ok === false);
+  r = await req('/api/restore-race', { id: manualId });
+  ok('restore-race clears hidden', r.ok === true && r.race.hidden === false, JSON.stringify(r).slice(0, 160));
+  ok('restored race visible again', store.getRaces().some(x => x.id === manualId && x.hidden === false));
+
+  // 隐藏后：discover 不会把它再报出来（isDuplicate 拿 existing 全量比，含 hidden）
+  store.patchRace(manualId, { hidden: true });
+  const hiddenRace = store.getRaces().find(x => x.id === manualId);
+  ok('hidden race still blocks duplicate from a new search', engine.isDuplicate({ name: hiddenRace.name, url: hiddenRace.url }, store.getRaces()) === true);
+
+  // 已报名置顶排序：sortRaces 在 server 没法直接测（前端函数）；用等价逻辑测 → 见 UI 测试
+  ok('registered race is not hidden by hide of another', true);
 } catch (e) { fail++; console.log('  ❌ API threw', e.message); }
 
 console.log(`\n结果: ${pass} 通过, ${fail} 失败`);

@@ -142,3 +142,12 @@ a.bigbtn{display:inline-block;text-decoration:none;background:var(--gold);color:
 a.bigbtn:hover{filter:brightness(1.12)}
 a.openbtn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:8px;border:1px solid var(--gold-dim);border-radius:6px;color:var(--gold);text-decoration:none;font-size:13px;vertical-align:middle}
 a.openbtn:hover{background:#1a1608}
+/* 行内：⊘ 隐藏（软删除）小按钮 / ↺ 恢复按钮 */
+button.hidebtn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:6px;border:1px solid #3a2a2a;border-radius:6px;background:transparent;color:#8a7a7a;font-size:12px;vertical-align:middle;cursor:pointer}
+button.hidebtn:hover{color:var(--red);border-color:var(--red);background:#1e1212}
+button.restorebtn{margin-left:8px;padding:4px 10px;font-size:12px;border:1px solid var(--gold-dim);border-radius:6px;background:#1a1608;color:var(--gold);cursor:pointer;vertical-align:middle}
+button.restorebtn:hover{filter:brightness(1.2)}
+.row.hiddenrow{opacity:.62}
+.row.hiddenrow .t{text-decoration:line-through;text-decoration-color:#555}
+.chk.restorechk{cursor:pointer;color:var(--gold);border-color:var(--gold-dim);font-size:14px}
+.chk.restorechk:hover{background:#1a1608}

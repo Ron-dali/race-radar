@@ -35,15 +35,23 @@ function applyStatic() {
   $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
 }
 
-function trackRaces(tid) {
+function trackRacesAll(tid) {
   if (!tid) return S.races;
   return S.races.filter(r => (r.trackId || '') === tid || !r.trackId);
+}
+/** 列表用：排除「已隐藏」（隐藏=不再显示、下次搜索也不报，可恢复） */
+function trackRaces(tid) { return trackRacesAll(tid).filter(r => !r.hidden); }
+/** 隐藏的（可从「含隐藏」筛选里恢复） */
+function hiddenRaces(tid) { return trackRacesAll(tid).filter(r => r.hidden); }
+/** 排序：已报名置顶 → 其余按报名开始日期 */
+function sortRaces(list) {
+  return [...list].sort((a, b) => (Number(!!b.registered) - Number(!!a.registered)) || ((a.regStart || '9999') < (b.regStart || '9999') ? -1 : 1));
 }
 
 function renderTabs() {
   const el = $('#tabs'); el.innerHTML = '';
   (S.cfg.tracks || []).forEach(tr => {
-    const n = S.races.filter(r => (r.trackId || '') === tr.id).length;
+    const n = S.races.filter(r => (r.trackId || '') === tr.id && !r.hidden).length;
     const d = document.createElement('div');
     d.className = 'tab' + (tr.id === S.activeTrack ? ' active' : '');
     d.dataset.id = tr.id;
@@ -111,21 +119,27 @@ function renderBanner() {
 
 function renderView() {
   const v = $('#view');
-  const list0 = trackRaces(S.activeTrack);
+  const all0 = trackRacesAll(S.activeTrack);              // 含隐藏
+  const list0 = all0.filter(r => !r.hidden);              // 正常显示
+  const hidden0 = all0.filter(r => r.hidden);             // 已隐藏（可恢复）
   const tr = S.cfg.tracks.find(x => x.id === S.activeTrack) || { keywords: [] };
   const today = today0();
-  const filtered = list0.filter(r => {
+  let filtered = list0.filter(r => {
     if (S.filter === 'registered') return r.registered;
     if (S.filter === 'soon') { const dl = daysLeft(r.regEnd); return dl !== null && dl >= 0 && dl <= 30 && !r.registered; }
     return true;
-  }).sort((a, b) => (a.regStart || '9999') < (b.regStart || '9999') ? -1 : 1);
+  });
+  filtered = sortRaces(filtered);                          // 已报名置顶
+  const hiddenList = S.filter === 'hidden' ? sortRaces(hidden0) : [];
+  if (S.filter === 'hidden') filtered = hiddenList;
 
-  const mine = list0.filter(r => r.registered);
+  const mine = sortRaces(list0.filter(r => r.registered));
   const html = [];
   html.push(`<div class="toolbar">
     <button class="fbtn ${S.filter === 'all' ? 'on' : ''}" data-f="all">${esc(t('filterAll'))} · ${list0.length}</button>
     <button class="fbtn ${S.filter === 'registered' ? 'on' : ''}" data-f="registered">${esc(t('filterRegistered'))} · ${mine.length}</button>
     <button class="fbtn ${S.filter === 'soon' ? 'on' : ''}" data-f="soon">${esc(t('filterSoon'))}</button>
+    <button class="fbtn ${S.filter === 'hidden' ? 'on' : ''}" data-f="hidden">${esc(t('filterHidden'))} · ${hidden0.length}</button>
     <button class="ghost addrace" id="btnAddRace">${esc(t('addRace'))}</button>
   </div>`);
   // 扫描进行中的实时进度条（正在检索第N/M个 + 已耗时）
@@ -142,20 +156,29 @@ function renderView() {
     html.push('</div>');
   }
 
-  html.push(`<h3 style="margin:18px 0 8px;font-size:15px">${esc(t('gantt'))}</h3>`);
-  html.push(filtered.length ? ganttHTML(filtered) : `<div class="empty">${esc(t('st_open'))} — 0</div>`);
+  if (S.filter === 'hidden') {
+    // 已隐藏（可恢复）视图：不画甘特图
+    html.push(`<h3 style="margin:18px 0 8px;font-size:15px">${esc(t('hiddenList'))} · ${hidden0.length}</h3>`);
+    html.push(`<div class="muted" style="font-size:12px;margin-bottom:8px">${esc(t('hiddenHint'))}</div>`);
+    if (!hidden0.length) html.push(`<div class="empty">${esc(t('noHidden'))}</div>`);
+  } else {
+    html.push(`<h3 style="margin:18px 0 8px;font-size:15px">${esc(t('gantt'))}</h3>`);
+    html.push(filtered.length ? ganttHTML(filtered) : `<div class="empty">${esc(t('st_open'))} — 0</div>`);
+  }
 
   // 全部赛事 rows
   html.push(`<h3 style="margin:18px 0 8px;font-size:15px">${esc(t('allRaces'))}</h3><div class="list">`);
   filtered.forEach(r => {
     const dl = daysLeft(r.regEnd);
     const lv = LEVEL_META[r.level];
-    html.push(`<div class="row" data-id="${r.id}">
-      <div class="chk ${r.registered ? 'on' : ''}" data-act="toggle" title="${esc(t('markRegistered'))}">${r.registered ? '✓' : ''}</div>
+    const isHiddenView = S.filter === 'hidden';
+    html.push(`<div class="row${isHiddenView ? ' hiddenrow' : ''}" data-id="${r.id}">
+      ${isHiddenView ? `<div class="chk restorechk" data-act="restore" title="${esc(t('restore'))}">↺</div>` : `<div class="chk ${r.registered ? 'on' : ''}" data-act="toggle" title="${esc(t('markRegistered'))}">${r.registered ? '✓' : ''}</div>`}
       <div><div class="t">${lv ? `<span class="lvtag ${lv.cls}" title="${esc(t('level') + ': ' + (r.levelWhy || ''))}">${esc(r.level)}</span>` : ''}${esc(r.name)} ${r.registered ? `<span class="regbadge">${esc(t('st_registered'))}</span>` : ''}${r.confirmed === false ? `<span class="discbadge">${esc(t('st_discovery'))}</span>` : ''}</div>
         <div class="s">${esc(r.host || '—')} · ${esc(t('location'))}: ${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}${r.prize ? ' · ' + esc(t('prize').split(' ')[0]) + ' ' + esc(r.prize) : ''}</div></div>
       <div class="r">${r.regEnd ? esc(fmtMD(r.regStart)) + '–' + esc(fmtMD(r.regEnd)) : ''}${dl !== null ? ' · <b>' + (dl >= 0 ? 'D-' + dl : '—') + '</b>' : ''}
-        ${r.url ? `<a class="openbtn" data-act="open" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(t('openOfficial'))}">↗</a>` : ''}</div>
+        ${r.url ? `<a class="openbtn" data-act="open" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(t('openOfficial'))}">↗</a>` : ''}
+        ${isHiddenView ? `<button class="restorebtn" data-act="restore">${esc(t('restore'))}</button>` : `<button class="hidebtn" data-act="hide" title="${esc(t('hideTitle'))}">✕</button>`}</div>
     </div>`);
   });
   html.push('</div>');
@@ -172,10 +195,27 @@ function renderView() {
       const act = ev.target.closest('[data-act]')?.dataset.act;
       if (act === 'toggle') { toggleRegistered(r.dataset.id); return; }
       if (act === 'open') { ev.stopPropagation(); return; }   // 让 <a> 自己开新窗口
+      if (act === 'hide') { ev.stopPropagation(); hideRace(r.dataset.id); return; }
+      if (act === 'restore') { ev.stopPropagation(); restoreRace(r.dataset.id); return; }
       openDetail(r.dataset.id);
     };
   });
   $$('.grow').forEach(g => g.onclick = () => openDetail(g.dataset.id));
+}
+
+/** 隐藏一条赛事（软删除：不显示 + 下次搜索不再报，可在「已隐藏」里恢复） */
+async function hideRace(id) {
+  const r = S.races.find(x => x.id === id); if (!r) return;
+  const res = await api('/api/hide-race', { id });
+  Object.assign(r, res.race); render();
+  toast(t('hiddenToast') || '已隐藏（可在「已隐藏」里恢复）');
+}
+/** 恢复一条被隐藏的赛事 */
+async function restoreRace(id) {
+  const r = S.races.find(x => x.id === id); if (!r) return;
+  const res = await api('/api/restore-race', { id });
+  Object.assign(r, res.race); render();
+  toast(t('restoredToast') || '已恢复');
 }
 
 async function editKeywords() {
@@ -278,7 +318,7 @@ function openDetail(id) {
     </div>
     <div class="modal-foot">
       ${r.confirmed === false ? `<button class="primary" id="dConfirm">${esc(t('st_confirm'))}</button>` : ''}
-      <button class="danger" id="dDel">${esc(t('delete'))}</button>
+      ${r.hidden ? `<button class="primary" id="dRestore">↺ ${esc(t('restore'))}</button>` : `<button class="danger" id="dDel">⊘ ${esc(t('hideRace'))}</button>`}
       <span style="flex:1"></span>
       <button class="ghost" id="dClose">${esc(t('close'))}</button>
     </div>`;
@@ -289,10 +329,10 @@ function openDetail(id) {
   $('#dReg').onchange = async () => { await patch(r.id, { registered: $('#dReg').checked, ...(($('#dReg').checked && !r.myStatus) ? { myStatus: 'registered' } : {}) }); };
   $('#dProj').onchange = async () => { await patch(r.id, { myProject: $('#dProj').value.trim() }); };
   const dc = $('#dConfirm'); if (dc) dc.onclick = async () => { await patch(r.id, { confirmed: true, confidence: 'high' }); $('#detail').classList.add('hidden'); };
+  const dr = $('#dRestore'); if (dr) dr.onclick = async () => { await restoreRace(r.id); $('#detail').classList.add('hidden'); };
   $('#dDel').onclick = async () => {
-    if (!confirm(t('delete') + ' ?')) return;
-    const res = await api('/api/delete-race', { id: r.id });
-    S.races = S.races.filter(x => x.id !== r.id); $('#detail').classList.add('hidden'); render(); toast(t('delete') + ' ✓');
+    // 不再真删：标记 hidden → 从列表消失、下次搜索不会再报；可在「已隐藏」里恢复
+    await hideRace(r.id); $('#detail').classList.add('hidden');
   };
 }
 async function patch(id, p) {
