@@ -126,7 +126,10 @@ function renderView() {
     <button class="fbtn ${S.filter === 'all' ? 'on' : ''}" data-f="all">${esc(t('filterAll'))} · ${list0.length}</button>
     <button class="fbtn ${S.filter === 'registered' ? 'on' : ''}" data-f="registered">${esc(t('filterRegistered'))} · ${mine.length}</button>
     <button class="fbtn ${S.filter === 'soon' ? 'on' : ''}" data-f="soon">${esc(t('filterSoon'))}</button>
+    <button class="ghost addrace" id="btnAddRace">${esc(t('addRace'))}</button>
   </div>`);
+  // 扫描进行中的实时进度条（正在检索第N/M个 + 已耗时）
+  html.push(`<div id="scanbox" class="scanbox hidden"></div>`);
   html.push(`<div class="kwbox"><span class="muted" style="font-size:12px">${esc(t('trackKeywords'))}:</span>${(tr.keywords || []).slice(0, 8).map(k => `<span class="kw">${esc(k)}</span>`).join('') || `<span class="muted" style="font-size:12px">—</span>`}<button class="kw more" id="editKw">✎ ${esc(t('editKeywords'))}</button></div>`);
 
   if (mine.length) {
@@ -161,6 +164,8 @@ function renderView() {
   // events
   $$('.fbtn').forEach(b => b.onclick = () => { S.filter = b.dataset.f; render(); });
   const ek = $('#editKw'); if (ek) ek.onclick = editKeywords;
+  const ar = $('#btnAddRace'); if (ar) ar.onclick = openAddRace;
+  if (S.scanning && S.scanState) paintScanBox();
   $$('.card').forEach(c => c.onclick = () => openDetail(c.dataset.id));
   $$('.row').forEach(r => {
     r.onclick = (ev) => {
@@ -292,6 +297,64 @@ async function patch(id, p) {
   const i = S.races.findIndex(x => x.id === id); if (i >= 0) S.races[i] = res.race; render(); return res.race;
 }
 
+/* ═══════════════════════ 手动添加赛事 ═══════════════════════ */
+function openAddRace() {
+  const loc = S.cfg.locale === 'en';
+  const L = (zh, en) => loc ? en : zh;
+  $('#addTitle').textContent = L('＋ 手动添加赛事', '+ Add a race manually');
+  $('#addSub').textContent = L('AI 没搜到、或你知道的赛事，自己填进来。带 * 的必填。', 'Add a race the AI missed. Fields marked * are required.');
+  $('#addCancel').textContent = t('cancel'); $('#addSave').textContent = t('save');
+  const trackOpts = (S.cfg.tracks || []).map(tr => `<option value="${esc(tr.id)}" ${tr.id === S.activeTrack ? 'selected' : ''}>${esc(tr.name)}</option>`).join('');
+  const fld = (id, lab, ph = '', type = 'text') => `<div class="field"><label>${esc(lab)}</label><input type="${type}" id="${id}" placeholder="${esc(ph)}" autocomplete="off"></div>`;
+  $('#addBody').innerHTML = `
+    <div class="field"><label>${esc(L('赛事名称 *', 'Race name *'))}</label><input type="text" id="aName" placeholder="${esc(L('如：2027 全国 AI 智能体应用大赛', 'e.g. 2027 National AI Agent Contest'))}"></div>
+    ${fld('aUrl', L('官网 / 报名链接', 'Official / sign-up URL'), 'https://…')}
+    <div class="cols2">
+      ${fld('aHost', L('主办方', 'Organizer'), L('如：某某市工信局', 'e.g. Ministry of …'))}
+      ${fld('aPrize', L('奖金 / 奖励', 'Prize / award'), L('如：一等奖 5 万元', 'e.g. ¥50,000 first prize'))}
+    </div>
+    <div class="cols2">
+      <div class="field"><label>${esc(L('归属赛道', 'Track'))}</label><select id="aTrack">${trackOpts || `<option value="">${esc(L('（无赛道）', '(none)'))}</option>`}</select></div>
+      <div class="field"><label>${esc(L('含金量', 'Prestige'))}</label><select id="aLevel"><option value="">${esc(L('— 不评 —', '— unset —'))}</option><option value="S">S · 顶级</option><option value="A">A · 高</option><option value="B">B · 中</option><option value="C">C · 一般</option></select></div>
+    </div>
+    <div class="cols2">
+      ${fld('aRegStart', L('报名开始（可空）', 'Registration start (optional)'), '', 'date')}
+      ${fld('aRegEnd', L('报名截止', 'Registration deadline'), '', 'date')}
+    </div>
+    <div class="cols2">
+      <div class="field"><label>${esc(L('线上 / 线下', 'Online / offline'))}</label><select id="aMode"><option value="">—</option><option value="online">${esc(L('线上', 'Online'))}</option><option value="offline">${esc(L('线下', 'Offline'))}</option><option value="hybrid">${esc(L('线上 + 线下', 'Hybrid'))}</option></select></div>
+      ${fld('aLocation', L('地点（城市）', 'Location (city)'))}
+    </div>
+    <div class="cols2">
+      ${fld('aContact', L('组委会联系人', 'Organizer contact'))}
+      ${fld('aNext', L('下一阶段', 'Next stage'), L('如：3/15 线上初赛', 'e.g. online prelim 3/15'))}
+    </div>
+    ${fld('aNote', L('一句话简介', 'One-line note'))}
+    <div class="switch"><input type="checkbox" id="aReg"><label for="aReg" style="cursor:pointer">${esc(L('我已报名（勾上 → 进入「我的报名」）', 'I have registered'))}</label></div>`;
+  $('#addrace').classList.remove('hidden');
+  setTimeout(() => { const n = $('#aName'); if (n) n.focus(); }, 30);
+}
+async function saveAddRace() {
+  const v = id => ($('#' + id)?.value || '').trim();
+  const name = v('aName');
+  if (!name) { toast(t('addRaceNeedName') || '请填写赛事名称'); $('#aName')?.focus(); return; }
+  const body = { name, url: v('aUrl'), host: v('aHost'), prize: v('aPrize'), trackId: $('#aTrack')?.value || '',
+    level: $('#aLevel')?.value || '', regStart: v('aRegStart'), regEnd: v('aRegEnd'), mode: $('#aMode')?.value || '',
+    location: v('aLocation'), contact: v('aContact'), nextStage: v('aNext'), note: v('aNote'), registered: !!$('#aReg')?.checked };
+  try {
+    const r = await api('/api/add-race', body);
+    $('#addrace').classList.add('hidden');
+    await load(); S.activeTrack = r.race.trackId || S.activeTrack; render();
+    toast((S.cfg.locale === 'en' ? 'Added: ' : '已添加：') + r.race.name);
+    openDetail(r.race.id);
+  } catch (e) { toast(e.message); }
+}
+document.addEventListener('click', ev => {
+  if (ev.target && ev.target.id === 'addCancel') $('#addrace').classList.add('hidden');
+  if (ev.target && ev.target.id === 'addrace') $('#addrace').classList.add('hidden');
+  if (ev.target && ev.target.id === 'addSave') saveAddRace();
+}, true);
+
 /* ═══════════════════════ 设置 ═══════════════════════ */
 function openSettings() {
   const c = S.cfg;
@@ -345,15 +408,15 @@ $('#setReset').onclick = async () => {
 
 /* ═══════════════════════ 向导 ═══════════════════════ */
 const PRESETS = [
-  { id: 't_ai', zh: 'AI 智能体', en: 'AI Agents', kw: ['AI 智能体 大赛', '大模型 应用 大赛', 'Agent 黑客松', '人工智能 创新创业 大赛'] },
-  { id: 't_startup', zh: '创业大赛', en: 'Startup contests', kw: ['创新创业大赛 报名', '创业大赛 2027', '创客 大赛'] },
-  { id: 't_policy', zh: '政策申报', en: 'Grants / Policy', kw: ['人才计划 申报', '专项资金 申报', '创业扶持 政策'] },
-  { id: 't_student', zh: '学生竞赛', en: 'Student contests', kw: ['大学生 竞赛 2027', '高校 创新创业 大赛'] },
-  { id: 't_hardware', zh: 'AI 硬件', en: 'AI Hardware', kw: ['智能硬件 大赛', '具身智能 大赛', '机器人 大赛'] },
-  { id: 't_edu', zh: '教育', en: 'Education', kw: ['教育 科技 大赛', 'AI 教学 大赛'] },
-  { id: 't_health', zh: '医疗健康', en: 'Healthcare', kw: ['医疗 AI 大赛', '智慧医疗 大赛'] },
-  { id: 't_agri', zh: '农业', en: 'Agriculture', kw: ['智慧农业 大赛', '农业 创新创业 大赛'] },
-  { id: 't_travel', zh: '文旅', en: 'Culture & Tourism', kw: ['文旅 大赛', '文创 大赛 2027'] }
+  { id: 't_ai', zh: 'AI 智能体', en: 'AI Agents', kw: ['AI 智能体 大赛', '大模型 应用 大赛', 'Agent 黑客松', '人工智能 创新创业 大赛', 'AI Agent 挑战赛 2027', '智能体 创新应用 大赛 报名'] },
+  { id: 't_startup', zh: '创业大赛', en: 'Startup contests', kw: ['创新创业大赛 报名', '创业大赛 2027', '创客 大赛', '创新创业 大赛 报名 截止', '创业 大赛 奖金', '创客 中国 大赛'] },
+  { id: 't_policy', zh: '政策申报', en: 'Grants / Policy', kw: ['人才计划 申报', '专项资金 申报', '创业扶持 政策', '人才 项目 申报 2027', '创业 扶持 补贴 申报', '专精特新 申报'] },
+  { id: 't_student', zh: '学生竞赛', en: 'Student contests', kw: ['大学生 竞赛 2027', '高校 创新创业 大赛', '大学生 竞赛 报名', '挑战杯 2027', '大学生 数学建模 2027'] },
+  { id: 't_hardware', zh: 'AI 硬件', en: 'AI Hardware', kw: ['智能硬件 大赛', '具身智能 大赛', '机器人 大赛', '机器人 创新创业 大赛 2027', '智能硬件 创新创业 大赛 报名'] },
+  { id: 't_edu', zh: '教育', en: 'Education', kw: ['教育 科技 大赛', 'AI 教学 大赛', '教育 创新创业 大赛 2027', '智慧教育 大赛 报名'] },
+  { id: 't_health', zh: '医疗健康', en: 'Healthcare', kw: ['医疗 AI 大赛', '智慧医疗 大赛', '医疗健康 创新创业 大赛 2027', '医疗 人工智能 大赛 报名'] },
+  { id: 't_agri', zh: '农业', en: 'Agriculture', kw: ['智慧农业 大赛', '农业 创新创业 大赛', '乡村振兴 创业 大赛 2027', '智慧农业 大赛 报名'] },
+  { id: 't_travel', zh: '文旅', en: 'Culture & Tourism', kw: ['文旅 大赛', '文创 大赛 2027', '文旅 创新创业 大赛 报名', '文化旅游 创意 大赛'] }
 ];
 
 let wiz = { step: 0, locale: 'zh', picked: [], custom: [], identity: '', region: '', lkey: '', lbase: 'https://api.deepseek.com/v1', lmodel: 'deepseek-chat' };
@@ -454,23 +517,46 @@ $('#btnLang').onclick = async () => {
   await api('/api/config', { locale: next }); await load(); render();
 };
 $('#btnSettings').onclick = openSettings;
+
+/* ── 扫描实时进度（正在检索 第N/M 个：关键词 + 已耗时）────────────── */
+function fmtSec(ms) { const s = Math.max(0, Math.round((ms || 0) / 1000)); return s >= 60 ? Math.floor(s / 60) + 'm' + String(s % 60).padStart(2, '0') + 's' : s + 's'; }
+function paintScanBox() {
+  const box = $('#scanbox'); if (!box) return;
+  const st = S.scanState || {};
+  if (!S.scanning) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const loc = S.cfg.locale === 'en';
+  const stage = st.stage === 'track' ? (loc ? 'Checking status for your entries…' : '正在核对我的报名进度…') : (st.total ? (loc ? `Searching ${st.index}/${st.total}：${st.keyword || ''}` : `正在检索 ${st.index}/${st.total}：${st.keyword || ''}`) : (loc ? 'Starting search…' : '正在检索…'));
+  box.innerHTML = `<span class="spin">⏳</span><span class="sctext"><b>${esc(stage)}</b>${st.stage !== 'track' && st.total ? `<span class="scmeta">${loc ? ' elapsed ' : ' 已耗时 '}${fmtSec(st.elapsedMs || (Date.now() - (S.scanStartedAt || Date.now())))}${st.keywordElapsedMs ? (loc ? ' · this keyword ' : ' · 本词 ') + fmtSec(st.keywordElapsedMs) : ''}${st.found ? (loc ? ' · found ' : ' · 新发现 ') + st.found : ''}</span>` : ''}</span>`;
+}
+/** 每 500ms 拉一次 /api/scan-state（不用 SSE，省事）*/
+function startScanPolling() {
+  clearInterval(S.scanTimer);
+  S.scanTimer = setInterval(async () => {
+    if (!S.scanning) { clearInterval(S.scanTimer); return; }
+    try { const r = await (await fetch('/api/scan-state')).json(); if (r?.state) { S.scanState = r.state; paintScanBox(); } } catch { /* ignore */ }
+  }, 500);
+}
+
 $('#btnScan').onclick = async () => {
   if (S.scanning) return;
   if (!canSearch()) { toast(t('noKeyTitle')); openSettings(); return; }
-  S.scanning = true; const btn = $('#btnScan'); btn.disabled = true; btn.textContent = '⏳ ' + t('scanning');
+  S.scanning = true; S.scanStartedAt = Date.now(); S.scanState = { stage: 'searching', index: 0, total: 0, keyword: '', elapsedMs: 0 };
+  const btn = $('#btnScan'); btn.disabled = true; btn.textContent = '⏳ ' + t('scanning');
+  startScanPolling(); paintScanBox();
   try {
     const r = await api('/api/scan', { trackId: S.activeTrack || '' });
-    await load(); render();
-    const f = r.discover?.found ?? 0, ex = (r.discover?.expired || []).length, er = (r.discover?.errors || []).length;
+    await load(); S.scanning = false; clearInterval(S.scanTimer); render();
+    const f = r.discover?.found ?? 0, ex = (r.discover?.expired || []).length, er = (r.discover?.errors || []).length, sec = Math.round((r.discover?.elapsedMs || 0) / 1000);
     const loc = S.cfg.locale === 'en';
-    let msg = loc ? `New: ${f}` : `新发现 ${f} 条`;
+    let msg = (loc ? `New: ${f}` : `新发现 ${f} 条`) + (loc ? ` · ${sec}s` : ` · 用时 ${sec}s`);
     if (ex) msg += loc ? ` · skipped ${ex} expired` : ` · 剔除 ${ex} 条已过期`;
     if (er) msg += loc ? ` · ${er} errors` : ` · ${er} 个查询失败`;
     msg += loc ? ` · progress: ${r.track?.tracked ?? 0}` : ` · 进度追踪 ${r.track?.tracked ?? 0} 条`;
     if (r.discover?.now) msg += (loc ? '  @ ' : '  · 按电脑时间 ') + String(r.discover.now).slice(0, 16);
     toast(msg);
-  } catch (e) { toast(e.message); }
-  finally { S.scanning = false; btn.disabled = false; btn.textContent = '🔍 ' + t('scanNow'); }
+  } catch (e) { toast(e.message); await load(); S.scanning = false; clearInterval(S.scanTimer); render(); }
+  finally { S.scanning = false; clearInterval(S.scanTimer); btn.disabled = false; btn.textContent = '🔍 ' + t('scanNow'); paintScanBox(); }
 };
 
 /* ═══════════════════════ 启动 ═══════════════════════ */

@@ -109,6 +109,14 @@ main{padding:16px 22px 60px;max-width:1500px;margin:0 auto}
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1d1d26;border:1px solid var(--gold-dim);color:var(--gold);padding:9px 18px;border-radius:999px;z-index:99}
 .empty{color:var(--muted);text-align:center;padding:40px 0}
 
+/* 扫描实时进度条（正在检索 N/M + 已耗时）*/
+.scanbox{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:10px 14px;border-radius:9px;background:#141a12;border:1px solid #3b5a2f;color:#c9e7b8;font-size:13px}
+.scanbox .spin{display:inline-block;animation:spin 1.1s linear infinite;font-size:15px}
+@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.scanbox .sctext b{font-weight:700;color:#e6f3dc}
+.scanbox .scmeta{color:#93b57f;margin-left:10px;font-size:12px}
+.toolbar .addrace{margin-left:auto;border-style:dashed;color:var(--gold);border-color:var(--gold-dim);padding:5px 12px;font-size:12.5px}
+
 /* 详情 · 关键信息 3 格（主办方 / 含金量 / 奖金）*/
 .dhero{display:grid;grid-template-columns:1.15fr .9fr 1.2fr;gap:10px;margin:12px 0 10px}
 .dhero-cell{background:#0f0f15;border:1px solid var(--line);border-radius:9px;padding:10px 12px;min-width:0}

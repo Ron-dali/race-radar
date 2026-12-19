@@ -9,12 +9,35 @@ import { SEED_RACES, SEED_TRACKS } from './seed.mjs';
 import { allStrings } from './i18n.mjs';
 import { discover, trackProgress, MY_STATUSES } from './engine.mjs';
 import { setAutostart, getAutostart } from './autostart.mjs';
+import { makeManualRace } from './manual.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.join(__dirname, '..', 'web');
 
 let scanning = false;
 let lastProgress = '';
+// 扫描实时状态（给前端轮询：正在检索第几个 / 关键词 / 已耗时）
+let scanState = { scanning: false, stage: '', index: 0, total: 0, keyword: '', startedAt: 0, keywordStartedAt: 0, found: 0, errors: 0, expired: 0 };
+
+function liveState() {
+  const now = Date.now();
+  return {
+    scanning: scanState.scanning, stage: scanState.stage,
+    index: scanState.index, total: scanState.total, keyword: scanState.keyword,
+    found: scanState.found, errors: scanState.errors, expired: scanState.expired,
+    elapsedMs: scanState.startedAt ? now - scanState.startedAt : 0,
+    keywordElapsedMs: scanState.keywordStartedAt ? now - scanState.keywordStartedAt : 0
+  };
+}
+function onScanProgress(p) {
+  if (!p) return;
+  if (typeof p === 'string') { lastProgress = p; return; }
+  if (p.stage === 'start') { scanState.stage = 'searching'; scanState.total = p.total || 0; scanState.index = 0; scanState.startedAt = Date.now(); scanState.keywordStartedAt = 0; scanState.found = 0; scanState.errors = 0; scanState.expired = 0; }
+  else if (p.stage === 'searching') { scanState.stage = 'searching'; scanState.index = p.index; scanState.total = p.total; scanState.keyword = p.keyword; scanState.keywordStartedAt = Date.now(); }
+  else if (p.stage === 'keywordDone') { scanState.stage = 'searching'; scanState.index = p.index; scanState.total = p.total; scanState.keyword = p.keyword; scanState.keywordStartedAt = 0; scanState.found = (scanState.found || 0) + (p.found || 0); if (p.error) scanState.errors++; }
+  else if (p.stage === 'done') { scanState.stage = 'done'; scanState.found = p.found ?? scanState.found; scanState.errors = p.errors ?? scanState.errors; scanState.expired = p.expired ?? scanState.expired; scanState.keyword = ''; }
+  lastProgress = typeof p === 'object' ? (p.keyword ? `${p.stage}:${p.keyword}` : p.stage) : p;
+}
 
 function send(res, code, obj) {
   const body = JSON.stringify(obj);
@@ -71,8 +94,25 @@ export function createApp() {
             cfg, races, scans, providers: [], statuses: MY_STATUSES,
             i18n: { zh: allStrings('zh'), en: allStrings('en') },
             dataDir: store.dataDir(),
-            state: { scanning, progress: lastProgress }
+            state: { scanning, progress: lastProgress, scan: liveState() }
           });
+        }
+
+        // 扫描实时状态（前端每 500ms 轮询：正在检索第几个 / 关键词 / 已耗时）
+        if (p === '/api/scan-state' && m === 'GET') {
+          return send(res, 200, { ok: true, state: liveState() });
+        }
+        // 手动添加赛事
+        if (p === '/api/add-race' && m === 'POST') {
+          const b = await readBody(req);
+          try {
+            const race = makeManualRace(b || {});
+            const cfg = store.getConfig();
+            const tr = (cfg.tracks || []).find(t => t.id === race.trackId) || null;
+            const all = store.getRaces();
+            store.saveRaces([...all, race]);
+            return send(res, 200, { ok: true, race, track: tr ? tr.name : '', races: store.getRaces() });
+          } catch (e) { return send(res, 400, { ok: false, error: e.message }); }
         }
 
         if (p === '/api/config' && m === 'POST') {
@@ -123,16 +163,18 @@ export function createApp() {
           if (scanning) return send(res, 409, { error: 'already scanning', progress: lastProgress });
           const b = await readBody(req);
           scanning = true; lastProgress = 'start';
+          scanState = { scanning: true, stage: 'searching', index: 0, total: 0, keyword: '', startedAt: Date.now(), keywordStartedAt: 0, found: 0, errors: 0, expired: 0 };
           try {
-            const r1 = await discover({ trackId: b.trackId || '', onProgress: (s) => { lastProgress = s; } });
+            const r1 = await discover({ trackId: b.trackId || '', onProgress: onScanProgress });
             lastProgress = 'track';
+            scanState.stage = 'track';
             const r2 = await trackProgress({});
             store.addScanRun({ at: new Date().toISOString(), discover: r1, track: r2 });
             const cfg = store.getConfig(); cfg.lastScanAt = new Date().toISOString(); store.saveConfig({ lastScanAt: cfg.lastScanAt });
             return send(res, 200, { ok: true, discover: r1, track: r2, races: store.getRaces() });
           } catch (e) {
             return send(res, 400, { ok: false, error: e.message });
-          } finally { scanning = false; lastProgress = ''; }
+          } finally { scanning = false; lastProgress = ''; scanState.scanning = false; scanState.stage = 'done'; }
         }
         if (p === '/api/track' && m === 'POST') {
           try {

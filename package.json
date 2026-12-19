@@ -10,7 +10,7 @@
     "scan": "node src/cli.mjs --scan",
     "boot": "node src/cli.mjs --boot",
     "reset": "node src/cli.mjs --reset",
-    "test": "node tests/smoke.mjs && node tests/e2e-mock.mjs",
+    "test": "node tests/smoke.mjs && node tests/e2e-mock.mjs && node tests/features.mjs",
     "build": "node scripts/build-sea.mjs"
   },
   "keywords": ["contests", "hackathon", "ai-agent", "deadline-tracker", "i18n", "local-first"],

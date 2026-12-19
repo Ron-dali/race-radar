@@ -25,6 +25,8 @@ export const STR = {
     done: '完成',
     // 主界面
     addTrack: '＋ 新赛道',
+    addRace: '＋ 手动添加赛事',
+    addRaceNeedName: '请填写赛事名称',
     renameTrack: '重命名',
     deleteTrack: '删除赛道',
     trackKeywords: '本赛道关键词',
@@ -123,6 +125,8 @@ export const STR = {
     back: 'Back',
     done: 'Done',
     addTrack: '+ New track',
+    addRace: '+ Add a race',
+    addRaceNeedName: 'Please enter the race name',
     renameTrack: 'Rename',
     deleteTrack: 'Delete track',
     trackKeywords: 'Keywords for this track',

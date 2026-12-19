@@ -67,6 +67,7 @@ try {
 } finally {
   fs.rmSync(dataDir, { recursive: true, force: true });
   server.closeAllConnections?.();
-  server.close(() => process.exit(fail ? 1 : 0));
-  setTimeout(() => process.exit(fail ? 1 : 0), 2000).unref?.();
+  // 不调 process.exit：让事件循环自然退出（避免 Node 24 / Windows 的 libuv 断言）
+  server.close(() => { process.exitCode = fail ? 1 : 0; });
+  setTimeout(() => { process.exitCode = fail ? 1 : 0; }, 1500).unref?.();
 }

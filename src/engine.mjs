@@ -1,7 +1,7 @@
 // 赛事雷达 · 核心引擎：扫赛（discover）+ 追踪（track）
 // 搜索 = DeepSeek 原生联网（服务端工具 deepseek_web_search）· 一把 DeepSeek Key 全包
 // 原则：AI 结果必须带来源；不确定就留空；抓不到的写「未查到」，绝不编。
-import { getConfig, getRaces, saveRaces, newId } from './store.mjs';
+import { getConfig, saveConfig, getRaces, saveRaces, newId } from './store.mjs';
 import { searchChat } from './adapters/deepseek-web.mjs';
 import { extractJson, chatJSON } from './adapters/llm.mjs';
 import { nowText, todayStr as clockToday, isStillOpen } from './clock.mjs';
@@ -74,8 +74,24 @@ function isDuplicate(candidate, list) {
 // ① 扫赛：每赛道关键词 → DeepSeek 联网搜 + 直接回 JSON（一次调用）→ 候选（待确认）
 //    · 日期：每次扫描都读用户电脑的系统时钟（nowText()），不写死年份
 //    · 条数：不设上限（有多少报多少）
+//    · 关键词：一次用该赛道「全部」关键词（不再只前 3 个）；总上限 maxKeywordsPerTrack（默认 8）
+//              + 轮换（轮到第几个记在 cfg.scanCursor，下次接着往下轮）→ 多扫几次能覆盖全部
+//    · 进度：onProgress({ stage, index, total, keyword, elapsedMs }) 实时回调（界面显示「正在检索 2/8 … 已 12s」）
 // ══════════════════════════════════════════════════════════════
-export async function discover({ trackId = '', maxQueriesPerTrack = 3, maxTokens = 16000, onProgress } = {}) {
+const DEFAULT_MAX_KEYWORDS = 8;
+
+/** 选中要扫的关键词：全部关键词从 cursor 开始轮转，取最多 limit 个 */
+export function pickKeywords(keywords, cursor = 0, limit = DEFAULT_MAX_KEYWORDS) {
+  const list = (keywords || []).filter(Boolean);
+  if (!list.length) return { picked: [], nextCursor: 0 };
+  const lim = Math.max(1, Math.min(Number(limit) || DEFAULT_MAX_KEYWORDS, DEFAULT_MAX_KEYWORDS));
+  const start = ((Number(cursor) || 0) % list.length + list.length) % list.length;
+  const picked = [];
+  for (let i = 0; i < Math.min(lim, list.length); i++) picked.push(list[(start + i) % list.length]);
+  return { picked, nextCursor: (start + picked.length) % list.length };
+}
+
+export async function discover({ trackId = '', maxQueriesPerTrack = DEFAULT_MAX_KEYWORDS, maxTokens = 16000, onProgress } = {}) {
   const cfg = getConfig();
   if (!cfg.llm?.apiKey) throw new Error('缺少 DeepSeek API Key（⚙ 设置里填）');
 
@@ -88,14 +104,27 @@ export async function discover({ trackId = '', maxQueriesPerTrack = 3, maxTokens
   const errors = [];
   const expired = [];
   let queriesDone = 0;
+  let planned = 0, done = 0;
+  const t0 = Date.now();
   const NOW = nowText();                                      // ← 每次扫描时从本机时钟读
 
+  // 先把所有赛道要扫的关键词排好（带轮换 cursor）
+  const cursorMap = (cfg.scanCursor && typeof cfg.scanCursor === 'object') ? cfg.scanCursor : {};
+  const plan = [];
   for (const tr of tracks) {
-    const kws = (tr.keywords || []).filter(Boolean);
-    if (!kws.length) continue;
-    for (const kw of kws.slice(0, maxQueriesPerTrack)) {
+    const r = pickKeywords(tr.keywords, cursorMap[tr.id] || 0, maxQueriesPerTrack);
+    if (!r.picked.length) continue;
+    plan.push({ tr, picked: r.picked, nextCursor: r.nextCursor });
+  }
+  planned = plan.reduce((a, p) => a + p.picked.length, 0);
+  onProgress?.({ stage: 'start', index: 0, total: planned, keyword: '', elapsedMs: 0 });
+
+  for (const { tr, picked, nextCursor } of plan) {
+    for (const kw of picked) {
+      const tKw = Date.now();
       try {
-        onProgress?.(`DeepSeek 联网搜「${kw}」…`);
+        onProgress?.({ stage: 'searching', index: done + 1, total: planned, keyword: kw, elapsedMs: Date.now() - t0, keywordElapsedMs: 0 });
+        onProgress?.(`正在检索 ${done + 1}/${planned}：${kw} … 已 ${Math.round((Date.now() - t0) / 1000)}s`);
 
         const sys = `你在帮用户找「报名截止时间还没过、现在仍然可以报名」的比赛/赛事/政策申报。请用联网搜索查最新信息。
 ⏰ 现在是：${NOW}（这是用户电脑的系统时间，判断「是否还能报名」一律以它为准；不要用你记忆里的日期）
@@ -126,26 +155,36 @@ export async function discover({ trackId = '', maxQueriesPerTrack = 3, maxTokens
 
         let parsed;
         try { parsed = extractJson(res.content || '[]'); }
-        catch (e) { errors.push(`「${kw}」: 模型输出解析失败 · ${e.message} · ${(res.content||'').slice(0,80)}`); continue; }
+        catch (e) { errors.push(`「${kw}」: 模型输出解析失败 · ${e.message} · ${(res.content||'').slice(0,80)}`); done++; onProgress?.({ stage: 'keywordDone', index: done, total: planned, keyword: kw, elapsedMs: Date.now() - t0, keywordElapsedMs: Date.now() - tKw, found: 0, error: e.message }); continue; }
 
         const items = Array.isArray(parsed?.items) ? parsed.items : (Array.isArray(parsed) ? parsed : []);
+        let newly = 0;
         for (const it of items) {
           const c = cleanRace({ ...it, trackId: tr.id, keywordsHit: kw });
           if (!c) continue;
           // 本机时钟兜底：模型说「还能报」但 regEnd 已经过了今天的 → 丢掉（regEnd 空 = 不确定，保留）
           if (!isStillOpen(c)) { expired.push(c.name); continue; }
-          if (!isDuplicate(c, existing) && !isDuplicate(c, candidates)) candidates.push(c);
+          if (!isDuplicate(c, existing) && !isDuplicate(c, candidates)) { candidates.push(c); newly++; }
         }
-        queriesDone++;
+        queriesDone++; done++;
+        onProgress?.({ stage: 'keywordDone', index: done, total: planned, keyword: kw, elapsedMs: Date.now() - t0, keywordElapsedMs: Date.now() - tKw, found: newly });
         await sleep(300);
       } catch (e) {
         errors.push(`「${kw}」: ${e.message}`);
+        done++;
+        onProgress?.({ stage: 'keywordDone', index: done, total: planned, keyword: kw, elapsedMs: Date.now() - t0, keywordElapsedMs: Date.now() - tKw, found: 0, error: e.message });
       }
     }
+    // 轮换：该赛道下次从下一个关键词接着搜
+    cursorMap[tr.id] = nextCursor;
   }
 
   if (candidates.length) saveRaces([...existing, ...candidates]);
-  return { ok: errors.length === 0 || candidates.length > 0, queries: queriesDone, found: candidates.length, errors, expired, candidates: candidates.map(c => c.name), now: NOW };
+  // 存轮换游标（只更新本次涉及赛道的 cursor）
+  try { saveConfig({ scanCursor: cursorMap }); } catch { /* ignore */ }
+  const elapsedMs = Date.now() - t0;
+  onProgress?.({ stage: 'done', index: done, total: planned, keyword: '', elapsedMs, found: candidates.length, errors: errors.length, expired: expired.length });
+  return { ok: errors.length === 0 || candidates.length > 0, queries: queriesDone, planned, found: candidates.length, errors, expired, candidates: candidates.map(c => c.name), now: NOW, elapsedMs };
 }
 
 // ══════════════════════════════════════════════════════════════

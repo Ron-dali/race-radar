@@ -3,9 +3,9 @@
 // 用户首次运行（无 data/races.json）时写入；之后可随便改/删
 
 export const SEED_TRACKS = [
-  { id: 't_ai', name: 'AI 智能体', keywords: ['AI 智能体 大赛', '大模型 应用 大赛', 'Agent 黑客松', '人工智能 创新创业 大赛'] },
-  { id: 't_startup', name: '创业大赛', keywords: ['创新创业大赛 报名', '创业大赛 2027', '创客 大赛'] },
-  { id: 't_policy', name: '政策申报', keywords: ['人才计划 申报', '专项资金 申报', '创业扶持 政策'] }
+  { id: 't_ai', name: 'AI 智能体', keywords: ['AI 智能体 大赛', '大模型 应用 大赛', 'Agent 黑客松', '人工智能 创新创业 大赛', 'AI Agent 挑战赛 2027', '智能体 创新应用 大赛 报名'] },
+  { id: 't_startup', name: '创业大赛', keywords: ['创新创业大赛 报名', '创业大赛 2027', '创客 大赛', '创新创业 大赛 报名 截止', '创业 大赛 奖金', '创客 中国 大赛'] },
+  { id: 't_policy', name: '政策申报', keywords: ['人才计划 申报', '专项资金 申报', '创业扶持 政策', '人才 项目 申报 2027', '创业 扶持 补贴 申报', '专精特新 申报'] }
 ];
 
 const d = (y, m, dd) => `${y}-${String(m).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
