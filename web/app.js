@@ -172,13 +172,20 @@ function renderView() {
     const dl = daysLeft(r.regEnd);
     const lv = LEVEL_META[r.level];
     const isHiddenView = S.filter === 'hidden';
-    html.push(`<div class="row${isHiddenView ? ' hiddenrow' : ''}" data-id="${r.id}">
-      ${isHiddenView ? `<div class="chk restorechk" data-act="restore" title="${esc(t('restore'))}">↺</div>` : `<div class="chk ${r.registered ? 'on' : ''}" data-act="toggle" title="${esc(t('markRegistered'))}">${r.registered ? '✓' : ''}</div>`}
-      <div><div class="t">${lv ? `<span class="lvtag ${lv.cls}" title="${esc(t('level') + ': ' + (r.levelWhy || ''))}">${esc(r.level)}</span>` : ''}${esc(r.name)} ${r.registered ? `<span class="regbadge">${esc(t('st_registered'))}</span>` : ''}${r.confirmed === false ? `<span class="discbadge">${esc(t('st_discovery'))}</span>` : ''}</div>
-        <div class="s">${esc(r.host || '—')} · ${esc(t('location'))}: ${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}${r.prize ? ' · ' + esc(t('prize').split(' ')[0]) + ' ' + esc(r.prize) : ''}</div></div>
-      <div class="r">${r.regEnd ? esc(fmtMD(r.regStart)) + '–' + esc(fmtMD(r.regEnd)) : ''}${dl !== null ? ' · <b>' + (dl >= 0 ? 'D-' + dl : '—') + '</b>' : ''}
-        ${r.url ? `<a class="openbtn" data-act="open" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(t('openOfficial'))}">↗</a>` : ''}
-        ${isHiddenView ? `<button class="restorebtn" data-act="restore">${esc(t('restore'))}</button>` : `<button class="hidebtn" data-act="hide" title="${esc(t('hideTitle'))}">✕</button>`}</div>
+    html.push(`<div class="row${isHiddenView ? ' hiddenrow' : ''}${r.registered ? ' regtop' : ''}" data-id="${r.id}">
+      <div class="rmain">
+        <div class="t">${r.registered ? `<span class="pintag">★ ${esc(t('pinTag'))}</span>` : ''}${lv ? `<span class="lvtag ${lv.cls}" title="${esc(t('level') + ': ' + (r.levelWhy || ''))}">${esc(r.level)}</span>` : ''}${esc(r.name)} ${r.registered ? `<span class="regbadge">${esc(t('st_registered'))}</span>` : ''}${r.confirmed === false ? `<span class="discbadge">${esc(t('st_discovery'))}</span>` : ''}</div>
+        <div class="s">${esc(r.host || '—')} · ${esc(t('location'))}: ${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}${r.prize ? ' · ' + esc(t('prize').split(' ')[0]) + ' ' + esc(r.prize) : ''}</div>
+      </div>
+      <div class="r">${r.regEnd ? esc(fmtMD(r.regStart)) + '–' + esc(fmtMD(r.regEnd)) : ''}${dl !== null ? ' · <b>' + (dl >= 0 ? 'D-' + dl : '—') + '</b>' : ''}</div>
+      <div class="ractions">
+        ${isHiddenView
+          ? `<button class="bt primary" data-act="restore">↺ ${esc(t('restoreFollow'))}</button>`
+          : `<button class="bt star ${r.registered ? 'on' : ''}" data-act="toggle" title="${esc(r.registered ? t('starOnTitle') : t('starOffTitle'))}">${r.registered ? '★ ' + esc(t('starOn')) : '☆ ' + esc(t('starOff'))}</button>`}
+        <button class="bt" data-act="detail">${esc(t('viewDetail'))}</button>
+        ${r.url ? `<a class="bt" data-act="open" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(t('openOfficial'))}">↗ ${esc(t('officialShort'))}</a>` : ''}
+        ${isHiddenView ? '' : `<button class="bt danger" data-act="hide" title="${esc(t('hideTitle'))}">${esc(t('unfollow'))}</button>`}
+      </div>
     </div>`);
   });
   html.push('</div>');
@@ -193,7 +200,7 @@ function renderView() {
   $$('.row').forEach(r => {
     r.onclick = (ev) => {
       const act = ev.target.closest('[data-act]')?.dataset.act;
-      if (act === 'toggle') { toggleRegistered(r.dataset.id); return; }
+      if (act === 'toggle') { ev.stopPropagation(); toggleRegistered(r.dataset.id); return; }
       if (act === 'open') { ev.stopPropagation(); return; }   // 让 <a> 自己开新窗口
       if (act === 'hide') { ev.stopPropagation(); hideRace(r.dataset.id); return; }
       if (act === 'restore') { ev.stopPropagation(); restoreRace(r.dataset.id); return; }
