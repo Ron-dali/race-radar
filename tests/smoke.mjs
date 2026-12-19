@@ -35,7 +35,7 @@ try {
   let js = await req('/app.js');
   ok('app.js served', js.length > 10000 && js.includes('showWizard'));
   let css = await req('/style.css');
-  ok('style.css served', css.includes('.gantt'));
+  ok('style.css served', css.includes('.timeline') && css.includes('.gtrack'));
 
   r = await req('/api/config', { onboarded: true, locale: 'zh', tracks: [{ id: 't1', name: 'AI 智能体', keywords: ['AI 智能体 大赛'] }], identity: 'founder', region: 'CN' });
   ok('POST /api/config', r.ok === true && r.cfg.onboarded === true);

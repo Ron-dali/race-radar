@@ -40,24 +40,32 @@ main{padding:16px 22px 60px;max-width:1500px;margin:0 auto}
 .kw{font-size:12px;background:#171a20;border:1px solid #283040;border-radius:999px;padding:2px 10px;color:#a9b6c9}
 .kw.more{color:var(--muted);background:transparent;border-style:dashed;cursor:pointer}
 
-/* 甘特图 */
-.gantt{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:22px}
-.gantt-head,.grow{display:grid;grid-template-columns:280px 1fr;border-bottom:1px solid var(--line)}
-.grow:last-child{border-bottom:0}
-.gnames{padding:8px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:2px;justify-content:center;border-right:1px solid var(--line);min-width:0}
-.gnames .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-.gnames .hst{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gtrack{position:relative;height:44px;background:repeating-linear-gradient(90deg,#13131a 0,#13131a calc(100%/15 - 1px),#1c1c26 calc(100%/15 - 1px),#1c1c26 calc(100%/15))}
+/* 时间线（甘特条融进每条赛事卡片里） */
+.timeline{margin-bottom:22px}
+.tl-head{display:grid;grid-template-columns:1fr;border:1px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;background:#121218;padding:6px 12px 0}
+.tl-head-empty{font-size:11.5px;padding-left:2px}
+.tl-head .months span:last-child{border-right:0}
+.timeline .list.tl-list{gap:0;border:1px solid var(--line);border-radius:0 0 10px 10px;overflow:hidden}
+.timeline .row{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 12px 10px 12px}
+.timeline .row:last-child{border-bottom:0}
+.timeline .row:hover{background:#191922;border-color:var(--line)}
+.timeline .row.regtop{border-left:4px solid var(--gold);background:linear-gradient(90deg,#1d1a10 0,#16161c 160px);padding-left:8px}
+.timeline .row .gtrack{grid-column:1 / -1;margin:2px 0 0;height:30px;border-radius:6px;border:1px solid #20202a}
+.timeline .row .gtrack .bar{top:7px;height:8px}
+.timeline .row .gtrack .bar.event{top:19px;height:6px}
+.timeline .row .gtrack .today{top:0;bottom:0}
+.timeline .legend{border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;margin-top:-2px}
+.timeline .row .ractions{border-top:1px dashed #24242e}
 .months{display:flex;position:relative;height:26px;font-size:10.5px;color:var(--muted)}
 .months span{flex:1;text-align:center;padding-top:6px;border-right:1px solid #1e1e28}
-.grow .months{position:absolute;left:0;right:0;top:0;height:22px;pointer-events:none}
+.gtrack{position:relative;background:repeating-linear-gradient(90deg,#13131a 0,#13131a calc(100%/15 - 1px),#1c1c26 calc(100%/15 - 1px),#1c1c26 calc(100%/15))}
 .bar{position:absolute;top:26px;height:7px;border-radius:6px;background:linear-gradient(90deg,#e6c07a,#b98f47)}
 .bar.event{top:34px;height:5px;background:linear-gradient(90deg,#5b76a8,#3f567c);opacity:.95}
 .bar.closed{background:#4a4a55}
 .bar.registered{box-shadow:0 0 0 1px #4fbf7a inset}
 .today{position:absolute;top:22px;bottom:0;width:1px;background:#4fbf7a;opacity:.8}
 .today::after{content:"";position:absolute;top:-4px;left:-3px;width:7px;height:7px;border-radius:50%;background:#4fbf7a}
-.legend{display:flex;gap:16px;font-size:11.5px;color:var(--muted);padding:8px 12px;border-top:1px solid var(--line)}
+.legend{display:flex;gap:16px;font-size:11.5px;color:var(--muted);padding:8px 12px}
 .legend i{display:inline-block;width:14px;height:6px;border-radius:4px;margin-right:5px;vertical-align:1px}
 .regbadge{color:#4fbf7a;font-size:11px;border:1px solid #2f5c40;border-radius:4px;padding:0 5px;margin-left:6px}
 .discbadge{color:var(--warn);font-size:11px;border:1px solid #5c4a2f;border-radius:4px;padding:0 5px;margin-left:6px}
