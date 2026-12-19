@@ -148,6 +148,14 @@ export function createApp() {
           const ok = store.deleteRace(b.id);
           return send(res, 200, { ok });
         }
+        // 清理重复赛事（同赛事多版本 → 只留信息更全的一条）
+        if (p === '/api/clean-duplicates' && m === 'POST') {
+          try {
+            const { cleanDuplicates } = await import('./engine.mjs');
+            const r = cleanDuplicates();
+            return send(res, 200, { ok: true, ...r, races: store.getRaces() });
+          } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+        }
         if (p === '/api/seed' && m === 'POST') {
           const b = await readBody(req) || {};
           const cfg = store.getConfig();

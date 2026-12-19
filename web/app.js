@@ -218,8 +218,11 @@ function ganttHTML(list) {
   const rows = list.map(r => {
     const closed = r.status === 'closed' || (r.regEnd && daysLeft(r.regEnd) < 0 && (!r.eventEnd || daysLeft(r.eventEnd) < 0));
     const cls = closed ? 'closed' : (r.registered ? 'registered' : '');
+    const hstParts = [];
+    if (r.host) hstParts.push(esc(r.host));
+    if (r.regEnd) hstParts.push(esc(t('filterSoon')).replace('即将截止', '') + ' ' + esc(fmtMD(r.regEnd)));
     return `<div class="grow" data-id="${r.id}">
-      <div class="gnames"><div class="nm">${esc(r.name)}</div><div class="hst">${esc(r.host || '')}${r.regEnd ? ' · ' + esc(t('filterSoon')).replace('即将截止', '') + ' ' + esc(fmtMD(r.regEnd)) : ''}</div></div>
+      <div class="gnames"><div class="nm">${esc(r.name)}</div><div class="hst">${hstParts.join(' · ')}</div></div>
       <div class="gtrack">
         ${bar(r.regStart, r.regEnd, cls)}
         ${bar(r.eventStart, r.eventEnd, 'event' + (closed ? ' closed' : ''))}
@@ -380,8 +383,20 @@ function openSettings() {
           <input type="text" class="tr-kw" data-id="${tr.id}" value="${esc((tr.keywords || []).join(', '))}" placeholder="kw1, kw2, kw3" style="flex:1">
         </div>`).join('') || `<div class="muted">—</div>`}</div>
     </div>
-    <div class="field"><label>${esc(t('sDataDir'))}</label><div class="muted" style="font-size:12px">${esc(S.dataDir)}</div></div>`;
+    <div class="field"><label>${esc(t('sDataDir'))}</label><div class="muted" style="font-size:12px">${esc(S.dataDir)}</div></div>
+    <hr style="border-color:var(--line);margin:14px 0">
+    <div class="switch" style="justify-content:space-between"><span class="muted" style="font-size:12px">${esc(t('cleanDupHint'))}</span><button class="ghost" id="setCleanDup">${esc(t('cleanDup'))}</button></div>`;
   $('#setReset').textContent = t('reset'); $('#setCancel').textContent = t('cancel'); $('#setSave').textContent = t('save');
+  $('#setCleanDup').onclick = async () => {
+    if (!confirm(t('cleanDupConfirm'))) return;
+    try {
+      const r = await api('/api/clean-duplicates', {});
+      await load(); render();
+      toast((t('cleanDupDone') || '已清理重复') + ' · ' + (r.removed || []).length + (S.cfg.locale === 'en' ? ' removed' : ' 条'));
+      $('#settings').classList.add('hidden');
+      if ((r.groups || []).length) alert((t('cleanDupGroups') || '已合并：') + '\n' + r.groups.map(g => '· ' + g.keep + '  ←  ' + g.drop.join(' / ')).join('\n'));
+    } catch (e) { toast(e.message); }
+  };
   $('#settings').classList.remove('hidden');
 }
 async function saveSettings() {

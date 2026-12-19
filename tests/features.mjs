@@ -28,6 +28,21 @@ try {
   ok('pickKeywords cursor 0 with 4 kw returns all 4 in order', JSON.stringify(engine.pickKeywords(['a','b','c','d'], 0, 8).picked) === JSON.stringify(['a','b','c','d']));
 } catch (e) { fail++; console.log('  ❌ pickKeywords threw', e.message); }
 
+// ── 去重（isDuplicate）：变体识别 + 不误伤 ──
+try {
+  const dup = (a, b) => engine.isDuplicate({ name: b, url: 'https://x.example/b' }, [{ name: a, url: 'https://x.example/a' }]);
+  ok('dup: 括号年份变体 (2026)', dup('智赋香江AI智能体应用大赛（2026）', '智赋香江AI智能体应用大赛') === true);
+  ok('dup: 繁体 vs 简体 (智賦香江)', dup('智赋香江AI智能体应用大赛（2026）', '智賦香江—AI 智能體應用大賽') === true);
+  ok('dup: 括号副标题 (千行砺剑)', dup('阿里Agent攻防挑战赛', '阿里 Agent 攻防挑战赛（千行砺剑·智破天关）') === true);
+  ok('dup: 后缀短名 vs 全名 (TSMC)', dup('2027 TSMC IT CareerHack', '2027 TSMC IT CareerHack 台積電校園黑客松') === true);
+  ok('dup: 分隔符/定语变体 (全域无人装备)', dup('2027全域无人装备系列赛·工业智能体开发竞赛', '2027 全域无人装备系列赛 — 工业智能体开发竞赛（首期）') === true);
+  ok('dup: 同一 URL 一定重复', engine.isDuplicate({ name: '完全不同的名字', url: 'https://same.example/x' }, [{ name: '另一个', url: 'https://same.example/x' }]) === true);
+  ok('not dup: 不同挑战赛 (STAI-X vs Open Agentic)', dup('STAI-X 2027 AI Agent Challenge', 'Open Agentic Web Challenge') === false);
+  ok('not dup: 不同赛事 (iOS vs Android) ', dup('2027 全国大学生 iOS 创新赛', '2027 全国大学生 Android 创新赛') === false);
+  ok('not dup: 智能体涌现奖 vs 智赋香江', dup('智能体涌现奖', '智赋香江AI智能体应用大赛') === false);
+  ok('not dup: 两个示例赛事', dup('示例 · 全国 AI 智能体应用大赛（2027 届）', '示例 · 全国人工智能创新应用大赛（第四届）') === false);
+} catch (e) { fail++; console.log('  ❌ isDuplicate threw', e.message); }
+
 // ── 手动添加 API + 轮换游标 ──
 const { server, port } = await startServer(3344);
 const base = `http://127.0.0.1:${port}`;

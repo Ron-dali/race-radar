@@ -101,7 +101,12 @@ export const STR = {
     noKeyBody: '可以先看示例数据；想让它每天自动搜，请到 ⚙ 设置里填一个 DeepSeek Key。',
     goSettings: '去设置',
     trackNeedName: '请输入赛道名称与至少一个关键词',
-    confirmSeed: '将写入 6 条示例赛事 + 3 个示例赛道（不覆盖已有数据）。继续？'
+    confirmSeed: '将写入 6 条示例赛事 + 3 个示例赛道（不覆盖已有数据）。继续？',
+    cleanDup: '🧹 清理重复赛事',
+    cleanDupHint: '同一场比赛被抓到多条（如「（2026）」「繁体字」等变体）→ 点这里只留信息最全的一条',
+    cleanDupConfirm: '会删掉重复的赛事，只保留信息最全的一条（已报名的优先保留）。继续？',
+    cleanDupDone: '已清理重复',
+    cleanDupGroups: '已合并的重复赛事：'
   },
   en: {
     appName: 'Race Radar',
@@ -197,7 +202,12 @@ export const STR = {
     noKeyBody: 'You can browse the sample data first. To enable the daily AI scan, add one DeepSeek key in ⚙ Settings.',
     goSettings: 'Open settings',
     trackNeedName: 'Please enter a track name and at least one keyword',
-    confirmSeed: 'Add 6 sample races + 3 sample tracks (does not overwrite existing data). Continue?'
+    confirmSeed: 'Add 6 sample races + 3 sample tracks (does not overwrite existing data). Continue?',
+    cleanDup: '🧹 Clean duplicate races',
+    cleanDupHint: 'Same race found multiple times (e.g. "(2026)" or traditional-Chinese variants) → click to keep only the most complete one',
+    cleanDupConfirm: 'Duplicate races will be deleted; the most complete entry is kept (registered entries are kept first). Continue?',
+    cleanDupDone: 'Duplicates cleaned',
+    cleanDupGroups: 'Merged duplicates:'
   }
 };
 

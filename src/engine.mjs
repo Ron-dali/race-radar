@@ -58,16 +58,56 @@ function cleanRace(r) {
   };
 }
 
-function normName(s) { return String(s || '').toLowerCase().replace(/[\s·\-—_（）()【】\[\]「」"'“”]/g, ''); }
+/** 繁体→简体（只列赛事名里常见的字；不做全文转换）*/
+const TRAD_PAIRS = '體体應应賽赛屆届創创電电學学會会計计畫画產产業业國国際际區区辦办機机构构聯联網网络络訊讯資资動动態态開开關关於于為为數数據据臺台湾湾總总獎奖點点線线與与來来後后們们個个實实現现發发師师戰战險险驗验評评審审補补園园農农醫医藥药護护認认證证書书結结論论壇坛設设選选擇择報报時时間间費费條条專专極极歡欢輕輕鬆松習习歷历練练環环競竞爭争導导廳厅縣县鄉乡鎮镇雙双匯汇滬沪廣广东东門门車车馬马龍龙鳥鸟魚鱼鳳凤億亿萬万興兴舉举樣样簡简變变轉转換换讓让說说讀读寫写聽听這这邊边遠远進进運运還还過过達达適适遺遗郵邮釋释鐘钟鐵铁銀银錢钱銷销鎖锁長长陽阳陰阴隨随難难雲云靈灵靜静響响頁页頂顶項项順顺預预領领頭头題题顏颜願愿類类風风飛飞館馆麥麦黃黄黨党齊齐舊旧擴扩攝摄標标檢检權权歲岁殺杀殼壳氣气決决沒没測测準准溫温滿满漢汉澤泽煉炼熱热爭争爾尔牽牵獨独獲获當当盡尽監监盤盘眾众確确礎础禮礼稱称穩稳窮穷節节範范築筑簽签籃篮紅红約约級级紀纪純纯紙纸細细終终組组給给絕绝統统絲丝經经綠绿維维緊紧聲声職职腦脑臉脸臨临蓋盖藝艺處处號号衛卫裝装製制複复規规視视覽览觀观覺觉觸触談谈請请調调謝谢識识輸输辭辞鄰邻陣阵陳陈陸陆隊队階阶隱隐雜杂離离顯显飲饮駕驾賦赋頒颁嶺岭團团優优勝胜傳传遞递蘭兰灣湾華华東东貴贵慶庆亞亚歐欧新新營营';
+const TRAD_MAP = {}; for (let i = 0; i + 1 < TRAD_PAIRS.length; i += 2) TRAD_MAP[TRAD_PAIRS[i]] = TRAD_PAIRS[i + 1];
+function toSimp(s) { let o = ''; for (const ch of String(s || '')) o += TRAD_MAP[ch] || ch; return o; }
+
+/** 判断「同一场比赛」用的核心名：
+ *  - 繁→简
+ *  - 去掉括号里的内容（「（2026）」「（第四届）」「（多智能体决策）」等）
+ *  - 去掉「第X届」「2027 / 2027年 / 2027届」
+ *  - 去标点空格
+ */
+function coreName(s) {
+  let x = toSimp(String(s || '').toLowerCase());
+  x = x.replace(/[（(\[【{「『<《][^）)\]】}」』>》]*[）)\]】}」』>》]/g, '');
+  x = x.replace(/第[0-9一二三四五六七八九十百零〇]+届/g, '');
+  x = x.replace(/(19|20)\d{2}\s*年度?/g, '');
+  x = x.replace(/[\s·\-—_–—（）()【】\[\]「」『』"'“”‘’：:，,。.、!?！？\/\\|+&]+/g, '');
+  return x;
+}
+
+function normName(s) { return coreName(s); }
 function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./i, ''); } catch { return ''; } }
 
-function isDuplicate(candidate, list) {
-  const n = normName(candidate.name), h = hostOf(candidate.url);
+/** 是否重复：
+ *  1) 相同 URL → 重复
+ *  2) 核心名完全相同 → 重复
+ *  3) 核心名互相包含（较短的一边 ≥ 8 字）→ 重复
+ *  4) 核心名互相包含 + 同域名（较短一边 ≥ 6 字）→ 重复
+ *  5) 核心名相似度（bigram Dice）≥ 0.85 且同域名 → 重复
+ */
+export function isDuplicate(candidate, list) {
+  const n = coreName(candidate.name), h = hostOf(candidate.url);
+  const cu = String(candidate.url || '').replace(/#.*$/, '');
   for (const r of list) {
-    if (normName(r.name) === n) return true;
-    if (h && hostOf(r.url) === h && normName(candidate.name).includes(normName(r.name).slice(0, 6))) return true;
+    const m = coreName(r.name);
+    if (cu && h && (r.url || '').replace(/#.*$/, '') === cu) return true;
+    if (!n || !m) continue;
+    if (m === n) return true;
+    const shorter = Math.min(m.length, n.length);
+    if (shorter >= 8 && (m.includes(n) || n.includes(m))) return true;
+    const sameHost = !!h && hostOf(r.url) === h;
+    if (shorter >= 6 && sameHost && (m.includes(n) || n.includes(m))) return true;
+    if (sameHost && shorter >= 6 && diceBigram(m, n) >= 0.85) return true;
   }
   return false;
+}
+function diceBigram(a, b) {
+  const bg = s => { const out = new Set(); for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2)); return out; };
+  const A = bg(a), B = bg(b); let inter = 0; for (const x of A) if (B.has(x)) inter++;
+  return (A.size + B.size) ? 2 * inter / (A.size + B.size) : 0;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -243,3 +283,57 @@ export async function trackProgress({ raceId = '' } = {}) {
 }
 
 export function statusLabels() { return MY_STATUSES; }
+
+/** 一条赛事「信息有多全」→ 分数（用于重复时决定保留哪一条） */
+function completeness(r) {
+  let s = 0;
+  if (r.registered) s += 50;                 // 已报名的永远优先留
+  if (r.myProject) s += 30;
+  if (r.myStatus && r.myStatus !== 'unknown') s += 20;
+  if (r.confirmed === true) s += 10;
+  for (const k of ['url', 'host', 'regStart', 'regEnd', 'eventStart', 'eventEnd', 'nextStage', 'location', 'mode', 'contact', 'prize', 'level', 'levelWhy', 'note']) if (r[k]) s += 1;
+  if (Array.isArray(r.tags)) s += Math.min(r.tags.length, 3);
+  if (r.source === 'manual') s += 5;         // 手动填的优先
+  // 名字越简洁越像「主名」：括号、繁体、过长都扣一点（只做 tie-break，不能盖过「信息更全」）
+  const nm = String(r.name || '');
+  if (/[（）()\[\]【】]/.test(nm)) s -= 0.5;
+  if (/[\u4e00-\u9fff]/.test(toSimp(nm)) && nm !== toSimp(nm)) s -= 0.5;  // 含繁体字
+  s -= Math.min(nm.length, 40) * 0.02;       // 名字越短越好一点
+  return s;
+}
+
+/**
+ * 清理历史重复：按 isDuplicate 分组，每组保留「信息最全」的一条（已报名/手动/有日期奖金等优先）
+ * @returns {{removed:string[], removedIds:string[], keptCount:number, groups:Array<{keep:string, drop:string[]}>}}
+ */
+export function cleanDuplicates() {
+  const all = getRaces();
+  if (all.length < 2) return { removed: [], removedIds: [], keptCount: all.length, groups: [] };
+  // 按完整度从高到低排，依次「保留或归并」
+  const sorted = [...all].sort((a, b) => completeness(b) - completeness(a));
+  const kept = [];
+  const dropIds = new Set();
+  const groups = [];
+  for (const r of sorted) {
+    const hit = kept.find(k => isDuplicate(r, [k]));   // 与已保留的任一条比
+    if (hit) {
+      dropIds.add(r.id);
+      const g = groups.find(x => x.keepId === hit.id);
+      if (g) g.drop.push(r.name); else groups.push({ keepId: hit.id, keep: hit.name, drop: [r.name] });
+      // 并入: 用重复项里更具体的信息补「保留项」缺的字段
+      for (const k of ['level', 'levelWhy', 'prize', 'host', 'contact', 'nextStage', 'note', 'location', 'mode', 'regStart', 'regEnd', 'eventStart', 'eventEnd']) {
+        if (!hit[k] && r[k]) hit[k] = r[k];
+      }
+    } else kept.push(r);
+  }
+  // 保持原列表顺序
+  const order = new Map(all.map((r, i) => [r.id, i]));
+  kept.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  if (dropIds.size) saveRaces(kept);
+  return {
+    removed: all.filter(r => dropIds.has(r.id)).map(r => r.name),
+    removedIds: [...dropIds],
+    keptCount: kept.length,
+    groups: groups.map(g => ({ keep: g.keep, drop: g.drop }))
+  };
+}

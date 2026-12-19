@@ -118,6 +118,8 @@ race-radar --reset         # 重置配置
 - **关键词：该赛道全部关键词都搜**（不再只前 3 个）；一次最多 8 个（防卡死），超出的下次**轮换**接着搜（游标存 `cfg.scanCursor`，在 `data/config.json`）
 - **扫描时实时进度** —— 每 500ms 轮询 `/api/scan-state`：`正在检索 2/6：关键词 · 已耗时 12s · 本词 4s · 新发现 3`；完成后 toast 显示 `新发现 N 条 · 用时 36s · 剔除 N 条已过期`
 - **手动添加** —— 工具栏「＋ 手动添加赛事」：名称为必填；URL 没写协议自动补 `https://`；保存后 `source:'manual'`、`confirmed:true`、直接打开详情
+- **去重更准（2026-12-19 加）** —— 同一比赛抓成多条（「（2026）」「繁体字」「副标题」等变体）也能认出来：核心名先把**繁→简**、去掉**括号内容**、去掉**第X届 / 年份**、去标点；相同 URL / 核心名相同 / 核心名互含（≥8字，或≥6字且同域名）/ 相似度≥0.85 且同域名 → 判重
+- **🧹 清理重复赛事** —— 设置里多了个按钮：把已有的历史重复一把清掉（每组留**信息最全**的 1 条；**已报名 / 手动添加的优先**；保留项缺的字段会从被删的那条**补进来**）
 - **AI 结果必须带来源链接**（没链接的直接丢掉）
 - **日期不确定就留空**，不编
 - 找不到 → 写「**未查到名单**」，**不猜**
@@ -134,7 +136,8 @@ git clone <this repo> && cd race-radar
 node src/cli.mjs                    # 开发运行（Node ≥ 20，无依赖）
 node tests/smoke.mjs                # 冒烟测试（15 项）
 node tests/e2e-mock.mjs             # 端到端（mock DeepSeek 原生联网，22 项）
-node tests/features.mjs             # 新特性（关键词轮换 pickKeywords / 手动添加 / scan-state，16 项）
+node tests/features.mjs             # 新特性（关键词轮换 pickKeywords / 手动添加 / scan-state / 去重变体，26 项）
+node tests/clean-dup.mjs            # 清理重复 cleanDuplicates（保留规则/合并字段/幂等，9 项）
 ```
 
 ### 目录
