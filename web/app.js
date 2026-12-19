@@ -215,21 +215,19 @@ async function toggleRegistered(id) {
   Object.assign(r, res.race); render();
 }
 
-/* ═══════════════════════ 合并视图：时间线列表 ═══════════════════════
-   原「甘特图」+「全部赛事」两张表合成一张：每条赛事 = 一张卡，
-   卡里：标题/主办方等 → 一条时间轴（报名期金条 + 赛事期蓝条 + 今天绿线）→ 4 个按钮
+/* ═══════════════════════ 合并视图：时间线列表（单行） ═══════════════════════
+   一行三列：① 赛事名 + 摘要  ② 甘特条（报名期金/赛事期蓝/今天绿）+ 日期 ③ 按钮
+   其它信息（联系人、下一阶段、地点、简介…）都在「查看详情」里
 */
-/** 卡片左上：标题 + 标签 + 主办方等（不含按钮） */
+/** 左列：标题 + 标签 + 一句话摘要（不含按钮） */
 function rowInfoHTML(r) {
-  const dl = daysLeft(r.regEnd);
   const lv = LEVEL_META[r.level];
   return `<div class="rmain">
       <div class="t">${r.registered ? `<span class="pintag">★ ${esc(t('pinTag'))}</span>` : ''}${lv ? `<span class="lvtag ${lv.cls}" title="${esc(t('level') + ': ' + (r.levelWhy || ''))}">${esc(r.level)}</span>` : ''}${esc(r.name)} ${r.registered ? `<span class="regbadge">${esc(t('st_registered'))}</span>` : ''}${r.confirmed === false ? `<span class="discbadge">${esc(t('st_discovery'))}</span>` : ''}</div>
-      <div class="s">${esc(r.host || '—')} · ${esc(t('location'))}: ${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}${r.prize ? ' · ' + esc(t('prize').split(' ')[0]) + ' ' + esc(r.prize) : ''}</div>
-    </div>
-    <div class="r">${r.regEnd ? esc(fmtMD(r.regStart)) + '–' + esc(fmtMD(r.regEnd)) : ''}${dl !== null ? ' · <b>' + (dl >= 0 ? 'D-' + dl : '—') + '</b>' : ''}</div>`;
+      <div class="s">${esc(r.host || '—')} · ${esc(r.location || '—')} · ${esc(modeLabel(r.mode))}${r.prize ? ' · ' + esc(r.prize) : ''}</div>
+    </div>`;
 }
-/** 4 个按钮（隐藏视图只有恢复/详情/官网） */
+/** 右列：4 个按钮（隐藏视图只有恢复/详情/官网） */
 function rowActionsHTML(r, isHiddenView) {
   return `<div class="ractions">
       ${isHiddenView
@@ -240,9 +238,14 @@ function rowActionsHTML(r, isHiddenView) {
       ${isHiddenView ? '' : `<button class="bt danger" data-act="hide" title="${esc(t('hideTitle'))}">${esc(t('unfollow'))}</button>`}
     </div>`;
 }
+/** 日期文字：11/01–12/01 · D-22 */
+function rowDateHTML(r) {
+  const dl = daysLeft(r.regEnd);
+  return `${r.regEnd ? esc(fmtMD(r.regStart)) + '–' + esc(fmtMD(r.regEnd)) : ''}${dl !== null ? ' · <b>' + (dl >= 0 ? 'D-' + dl : '已过') + '</b>' : ''}`;
+}
 
-/** 一条赛事的时间轴（月份轴 + 金/蓝条 + 今天线）—— 和卡片行同一张网格式对齐 */
-function ganttBarHTML(r, startMs, endMs, pct) {
+/** 中列：甘特条 + 日期（跟表头月份轴对齐） */
+function ganttCellHTML(r, pct) {
   const closed = r.status === 'closed' || (r.regEnd && daysLeft(r.regEnd) < 0 && (!r.eventEnd || daysLeft(r.eventEnd) < 0));
   const cls = closed ? 'closed' : (r.registered ? 'registered' : '');
   const bar = (a, b, c) => {
@@ -250,14 +253,14 @@ function ganttBarHTML(r, startMs, endMs, pct) {
     let l = pct(da.getTime()), w = pct(db.getTime() + DAY) - l; if (w < 0.6) w = 0.6; if (l + w > 100) w = 100 - l;
     return `<div class="bar ${c}" style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%"></div>`;
   };
-  return `<div class="gtrack">
+  return `<div class="gcell"><div class="gtrack">
       ${bar(r.regStart, r.regEnd, cls)}
       ${bar(r.eventStart, r.eventEnd, 'event' + (closed ? ' closed' : ''))}
       <div class="today" style="left:${pct(Date.now()).toFixed(2)}%"></div>
-    </div>`;
+    </div><div class="gcap">${rowDateHTML(r)}</div></div>`;
 }
 
-/** 整个时间线列表（表头月份轴 + 每条赛事的卡）*/
+/** 整个时间线列表：表头（月份轴 + 图例）+ 单行赛事 */
 function timelineHTML(list) {
   if (!list.length) return `<div class="empty">${esc(t('st_open'))} — 0</div>`;
   const ds = [];
@@ -272,14 +275,14 @@ function timelineHTML(list) {
   const startMs = new Date(y0, m0, 1).getTime();
   const endMs = new Date(y1, m1 + 1, 1).getTime();
   const pct = ms => Math.max(0, Math.min(100, (ms - startMs) / (endMs - startMs) * 100));
-  const head = `<div class="tl-head"><div class="tl-head-empty muted">${esc(t('appName'))} · ${months.length}mo</div><div class="months">${months.map(m => `<span>${String(m.y).slice(2)}/${String(m.m).padStart(2, '0')}</span>`).join('')}</div></div>`;
+  const legend = `<div class="legend tl-legend"><span><i style="background:linear-gradient(90deg,#e6c07a,#b98f47)"></i>${esc(S.cfg.locale === 'en' ? 'Registration' : '报名期')}</span><span><i style="background:#4a6fa5"></i>${esc(S.cfg.locale === 'en' ? 'Event' : '赛事期')}</span><span><i style="background:#4fbf7a"></i>${esc(S.cfg.locale === 'en' ? 'Today' : '今天')}</span></div>`;
+  const head = `<div class="tl-head"><div class="tl-head-empty muted">${esc(t('appName'))} · ${months.length}mo</div><div class="months">${months.map(m => `<span>${String(m.y).slice(2)}/${String(m.m).padStart(2, '0')}</span>`).join('')}</div>${legend}</div>`;
   const rows = list.map(r => `<div class="row${r.registered ? ' regtop' : ''}" data-id="${r.id}">
       ${rowInfoHTML(r)}
-      ${ganttBarHTML(r, 0, 0, pct)}
+      ${ganttCellHTML(r, pct)}
       ${rowActionsHTML(r, false)}
     </div>`).join('');
-  const legend = `<div class="legend"><span><i style="background:linear-gradient(90deg,#e6c07a,#b98f47)"></i>${esc(S.cfg.locale === 'en' ? 'Registration' : '报名期')}</span><span><i style="background:#4a6fa5"></i>${esc(S.cfg.locale === 'en' ? 'Event' : '赛事期')}</span><span><i style="background:#4fbf7a"></i>${esc(S.cfg.locale === 'en' ? 'Today' : '今天')}</span></div>`;
-  return `<div class="timeline">${head}<div class="list tl-list">${rows}</div>${legend}</div>`;
+  return `<div class="timeline">${head}<div class="list tl-list">${rows}</div></div>`;
 }
 
 /* ═══════════════════════ 详情 ═══════════════════════ */
